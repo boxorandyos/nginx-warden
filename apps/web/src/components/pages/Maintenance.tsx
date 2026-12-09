@@ -251,8 +251,6 @@ export default function Maintenance() {
         </Alert>
       )}
 
-      {isAdmin && <HostFlagsCard />}
-
       <Card>
         <CardHeader>
           <CardTitle>{t('configuration.systemUpdate.title')}</CardTitle>
@@ -362,6 +360,8 @@ export default function Maintenance() {
           )}
         </CardContent>
       </Card>
+
+      {isAdmin && <HostFlagsCard />}
     </div>
   );
 }
