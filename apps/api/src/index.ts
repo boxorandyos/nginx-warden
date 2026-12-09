@@ -17,6 +17,7 @@ import { sslSchedulerService } from './domains/ssl/services/ssl-scheduler.servic
 import { slaveSyncSchedulerService } from './domains/cluster/services/slave-sync-scheduler.service';
 import { nginxSslHealService } from './domains/ssl/services/nginx-ssl-heal.service';
 import { ensureIdentityDefaults } from './domains/identity/services/policy.service';
+import { loadHostFlagOverridesAtStartup } from './domains/system/host-flag-runtime';
 import { retryWithBackoff } from './utils/retry';
 
 const app: Application = express();
@@ -111,6 +112,12 @@ async function startServer(): Promise<void> {
       );
     },
   });
+
+  try {
+    await loadHostFlagOverridesAtStartup();
+  } catch (error) {
+    logger.error('Host flag overrides were not applied (continuing startup):', error);
+  }
 
   try {
     await ensureIdentityDefaults();

@@ -1,6 +1,7 @@
 import prisma from '../../config/database';
 import { SystemConfig, NodeMode } from './system.types';
 import { NotFoundError } from '../../shared/errors/app-error';
+import type { HostFlagOverrides } from './host-flags';
 
 /**
  * System Config repository - Handles all Prisma database operations for system configuration
@@ -216,6 +217,14 @@ export class SystemConfigRepository {
     const config = await prisma.systemConfig.update({
       where: { id: configId },
       data,
+    });
+    return config as SystemConfig;
+  }
+
+  async updateHostFlagOverrides(configId: string, overrides: HostFlagOverrides): Promise<SystemConfig> {
+    const config = await prisma.systemConfig.update({
+      where: { id: configId },
+      data: { hostFlagOverrides: overrides },
     });
     return config as SystemConfig;
   }

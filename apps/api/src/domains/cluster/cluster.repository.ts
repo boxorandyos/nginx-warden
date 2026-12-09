@@ -348,6 +348,7 @@ export class ClusterRepository {
         })),
       })),
 
+      // hostFlagOverrides stays on this node. Do not add it to the sync payload.
       keepalived: {
         enabled: sc?.keepalivedEnabled ?? false,
         virtualIp: sc?.keepalivedVirtualIp ?? null,
@@ -709,7 +710,7 @@ export class ClusterRepository {
       }
     }
 
-    // 8. Keepalived (VRRP) — from master; does not change node mode or slave connection fields
+    // 8. Keepalived (VRRP) — from master; does not change node mode, slave connection, or hostFlagOverrides
     if (config.keepalived) {
       const k = config.keepalived;
       const existing = await prisma.systemConfig.findFirst();
