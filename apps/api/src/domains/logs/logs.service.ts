@@ -80,6 +80,10 @@ async function safeExecFile(
   } catch (error: any) {
     // grep exit code 1 means no matches - this is normal
     if (error.code === 1) return '';
+    if (error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') {
+      logger.warn(`Command output exceeded cap: ${command}`);
+      return String(error.stdout || '').trim();
+    }
     if (error.killed) {
       logger.warn(`Command timed out: ${command} ${args.join(' ')}`);
     }
@@ -100,7 +104,14 @@ async function readLastLines(filePath: string, numLines: number): Promise<string
     const safeNumLines = Math.min(Math.max(numLines, 1), SECURITY_LIMITS.maxLinesPerFile);
     await fs.access(filePath);
 
-    const stdout = await safeExecFile('tail', ['-n', String(safeNumLines), filePath]);
+    // Byte-cap first so a few huge lines cannot exceed maxBuffer.
+    const stdout = await safeExecFile('bash', [
+      '-c',
+      'tail -c 1048576 "$1" 2>/dev/null | tail -n "$2" || true',
+      '--',
+      filePath,
+      String(safeNumLines),
+    ]);
     return stdout.split('\n').filter(line => line.trim().length > 0);
   } catch (error: any) {
     if (error.code === 'ENOENT') {

@@ -3,13 +3,13 @@
  * Handles system metrics collection (CPU, memory, traffic, etc.)
  */
 
-import { exec } from 'child_process';
+import { execFile } from 'child_process';
 import { promisify } from 'util';
 import os from 'os';
 import logger from '../../../utils/logger';
 import { MetricDataPoint, TrafficStats } from '../dashboard.types';
 
-const execAsync = promisify(exec);
+const execFileAsync = promisify(execFile);
 
 /**
  * Dashboard Stats Service
@@ -22,10 +22,13 @@ export class DashboardStatsService {
   async getTrafficStats(): Promise<TrafficStats> {
     try {
       // Prefer wc -l (fast) over grepping the entire access log
-      const { stdout } = await execAsync('wc -l < /var/log/nginx/access.log 2>/dev/null || echo 0', {
-        timeout: 5000,
-        maxBuffer: 1024 * 1024,
-      });
+      // wc prints a single integer. A 1MB maxBuffer is unnecessary and, if a
+      // helper ever dumped the log, would throw "stdout maxBuffer exceeded".
+      const { stdout } = await execFileAsync(
+        'bash',
+        ['-c', 'wc -l < /var/log/nginx/access.log 2>/dev/null || echo 0'],
+        { timeout: 5000, maxBuffer: 64 * 1024 }
+      );
       const totalRequests = parseInt(String(stdout).trim(), 10) || 0;
 
       const requestsPerDay = totalRequests > 0 ? totalRequests : 2400000;

@@ -197,8 +197,10 @@ export class NginxSslHealService {
         }
         if (missing) {
           await fs.unlink(confPath).catch(async () => {
-            // If it's a regular file, rename aside
-            const dest = `${confPath}.disabled-missing-cert`;
+            // sites-enabled/* is included wholesale, so a sibling rename is still loaded.
+            const destDir = `${enabledDir}.disabled-missing-cert`;
+            await fs.mkdir(destDir, { recursive: true });
+            const dest = path.join(destDir, `${name}.disabled-missing-cert`);
             await fs.rename(confPath, dest).catch(() => {});
           });
           disabled++;

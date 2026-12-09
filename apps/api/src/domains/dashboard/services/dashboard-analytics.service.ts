@@ -28,8 +28,10 @@ const NGINX_ACCESS_LOG = '/var/log/nginx/access.log';
 const NGINX_ERROR_LOG = '/var/log/nginx/error.log';
 const NGINX_LOG_DIR = '/var/log/nginx';
 
-/** Cap stdout from shell helpers */
+/** Cap stdout from shell helpers. Tail commands stay under this. */
 const MAX_BUFFER = 8 * 1024 * 1024; // 8MB
+/** Bytes read from the end of a log before line filtering. */
+const TAIL_BYTES = 256 * 1024;
 const EXEC_TIMEOUT_MS = 8_000;
 /** Max domain log files to sample (newest / first N from readdir) */
 const MAX_DOMAIN_LOG_FILES = 30;
@@ -69,6 +71,10 @@ export class DashboardAnalyticsService {
       });
       return stdout || '';
     } catch (error: any) {
+      if (error?.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') {
+        logger.warn(`Log command output exceeded cap: ${command}`);
+        return String(error.stdout || '');
+      }
       // timed out / killed — return empty rather than failing the whole widget
       if (error?.killed || error?.code === 'ETIMEDOUT' || error?.signal === 'SIGTERM') {
         logger.warn(`Log command timed out: ${command} ${args.join(' ')}`);
@@ -95,7 +101,7 @@ export class DashboardAnalyticsService {
     // tail then filter — bounded I/O
     const stdout = await this.runShell('bash', [
       '-c',
-      `tail -n ${Math.max(100, Math.min(maxLines * 5, 20000))} "$1" 2>/dev/null | grep -F "ModSecurity:" | tail -n ${maxLines} || true`,
+      `tail -c ${TAIL_BYTES} "$1" 2>/dev/null | grep -F "ModSecurity:" | tail -n ${maxLines} || true`,
       '--',
       filePath,
     ]);
@@ -530,8 +536,14 @@ export class DashboardAnalyticsService {
     } catch {
       return [];
     }
-    const n = Math.max(1, Math.min(numLines, 50000));
-    const stdout = await this.runShell('tail', ['-n', String(n), filePath]);
+    const n = Math.max(1, Math.min(numLines, 2000));
+    const stdout = await this.runShell('bash', [
+      '-c',
+      `tail -c ${TAIL_BYTES} "$1" 2>/dev/null | tail -n "$2" || true`,
+      '--',
+      filePath,
+      String(n),
+    ]);
     return stdout
       .trim()
       .split('\n')
