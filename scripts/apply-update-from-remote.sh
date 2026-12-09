@@ -3,6 +3,27 @@
 # Must run as root (update.sh requires root). Not for manual use unless you know the implications.
 set -euo pipefail
 
+valid_git_remote() {
+  [[ "$1" =~ ^[A-Za-z0-9_.-]{1,128}$ ]]
+}
+valid_git_branch() {
+  local name="$1" part
+  [[ ${#name} -ge 1 && ${#name} -le 128 ]] || return 1
+  [[ "$name" =~ ^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*$ ]] || return 1
+  local IFS=/
+  for part in $name; do
+    if [[ "$part" == "." || "$part" == ".." ]]; then
+      return 1
+    fi
+  done
+  return 0
+}
+if [[ "${1:-}" == "--validate-git-names" ]]; then
+  valid_git_remote "${2:-}" || exit 1
+  valid_git_branch "${3:-}" || exit 1
+  exit 0
+fi
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 LOG_FILE="${NGINX_WARDEN_UI_UPDATE_LOG:-/var/log/nginx-warden-ui-update.log}"
@@ -31,18 +52,6 @@ if [[ ! -d "$ROOT/.git" ]]; then
   exec bash "$ROOT/scripts/update.sh"
 fi
 
-valid_git_remote() {
-  [[ "$1" =~ ^[A-Za-z0-9_.-]{1,128}$ ]]
-}
-valid_git_branch() {
-  local name="$1" part
-  [[ ${#name} -ge 1 && ${#name} -le 128 ]] || return 1
-  [[ "$name" =~ ^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*$ ]] || return 1
-  local IFS=/
-  for part in $name; do
-    [[ "$part" == "." || "$part" == ".." ]] && return 1
-  done
-}
 if ! valid_git_remote "$REMOTE" || ! valid_git_branch "$BRANCH"; then
   echo "[apply-update-from-remote] ERROR: invalid UPDATE_GIT_REMOTE or UPDATE_GIT_BRANCH" >>"$LOG_FILE"
   exit 1
