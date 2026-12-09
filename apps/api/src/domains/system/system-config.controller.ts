@@ -13,6 +13,39 @@ import { ValidationError, NotFoundError } from '../../shared/errors/app-error';
 const systemConfigService = new SystemConfigService();
 
 /**
+ * Host environment flags for this server (admin only). Not synced to slaves.
+ */
+export const getHostFlags = async (_req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const view = await systemConfigService.getHostFlags();
+    ResponseUtil.success(res, view);
+  } catch (error: unknown) {
+    logger.error('Get host flags error:', error);
+    ResponseUtil.error(res, 'Failed to read host flags', 500);
+  }
+};
+
+export const updateHostFlags = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const view = await systemConfigService.updateHostFlags(
+      (req.body as { overrides?: unknown } | undefined)?.overrides,
+    );
+    logger.info('Host flags updated', {
+      userId: req.user?.userId,
+      keys: Object.keys(view.overrides),
+    });
+    ResponseUtil.success(res, view, 'Host flags updated');
+  } catch (error: unknown) {
+    logger.error('Update host flags error:', error);
+    if (error instanceof ValidationError) {
+      ResponseUtil.error(res, error.message, 400);
+      return;
+    }
+    ResponseUtil.error(res, 'Failed to update host flags', 500);
+  }
+};
+
+/**
  * Update allowed portal origins (admin only) — drives API CORS and Vite allowedHosts file.
  */
 export const updatePortalAccessOrigins = async (req: AuthRequest, res: Response): Promise<void> => {

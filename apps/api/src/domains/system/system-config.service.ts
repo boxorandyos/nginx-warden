@@ -11,6 +11,14 @@ import {
 } from './portal-access-sync.service';
 import { applyKeepalivedFromDatabase } from './keepalived-sync.service';
 import { normalizePortalOrigin } from './portal-origin.util';
+import {
+  applyProcessHostFlagOverrides,
+  bootEnvSnapshot,
+  coerceStoredOverrides,
+  describeHostFlags,
+  parseHostFlagOverrides,
+  type HostFlagsView,
+} from './host-flags';
 
 const execAsync = promisify(exec);
 
@@ -32,7 +40,8 @@ export class SystemConfigService {
       throw new NotFoundError('System config not found');
     }
     const c = config as any;
-    const { keepalivedAuthPass, zerosslEabHmacKey, zerosslEabKid, ...rest } = c;
+    const { keepalivedAuthPass, zerosslEabHmacKey, zerosslEabKid, hostFlagOverrides, ...rest } = c;
+    void hostFlagOverrides;
     return {
       ...rest,
       keepalivedAuthPassSet: Boolean(keepalivedAuthPass && String(keepalivedAuthPass).length > 0),
@@ -82,6 +91,30 @@ export class SystemConfigService {
       );
     }
     return this.toPublicConfig(updated);
+  }
+
+  /**
+   * Flags for this API process. Not part of the config synced to slaves.
+   */
+  async getHostFlags(): Promise<HostFlagsView> {
+    const config = await this.repository.getSystemConfig();
+    const overrides = coerceStoredOverrides(config.hostFlagOverrides);
+    return describeHostFlags(overrides, bootEnvSnapshot(), process.env.CONTAINERIZED);
+  }
+
+  async updateHostFlags(raw: unknown): Promise<HostFlagsView> {
+    let overrides;
+    try {
+      overrides = parseHostFlagOverrides(raw);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'Invalid host flags';
+      throw new ValidationError(message);
+    }
+    const config = await this.repository.getSystemConfig();
+    await this.repository.updateHostFlagOverrides(config.id, overrides);
+    applyProcessHostFlagOverrides(overrides);
+    logger.info('Host flag overrides applied to this process', { keys: Object.keys(overrides) });
+    return describeHostFlags(overrides, bootEnvSnapshot(), process.env.CONTAINERIZED);
   }
 
   /**

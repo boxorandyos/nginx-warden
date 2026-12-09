@@ -2,6 +2,8 @@ import { Router } from 'express';
 import { authenticate, authorize } from '../../middleware/auth';
 import {
   getSystemConfig,
+  getHostFlags,
+  updateHostFlags,
   updateNodeMode,
   updatePortalAccessOrigins,
   updateKeepalived,
@@ -27,6 +29,8 @@ router.use(authenticate);
 
 // System configuration routes
 router.get('/', getSystemConfig);
+router.get('/host-flags', authorize('admin'), getHostFlags);
+router.put('/host-flags', authorize('admin'), updateHostFlags);
 router.put('/node-mode', updateNodeMode);
 router.put('/portal-access', authorize('admin'), updatePortalAccessOrigins);
 router.put('/keepalived', authorize('admin'), updateKeepalived);

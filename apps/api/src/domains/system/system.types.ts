@@ -87,6 +87,9 @@ export interface SystemConfig {
   acmeDefaultProvider?: 'letsencrypt' | 'zerossl';
   zerosslEabConfigured?: boolean;
 
+  /** Present on the database row. Stripped from the public system-config response. */
+  hostFlagOverrides?: unknown;
+
   createdAt: Date;
   updatedAt: Date;
 }

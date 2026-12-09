@@ -1,6 +1,13 @@
 import api from './api';
 import { SystemConfig, ApiResponse } from '@/types';
 
+export interface HostFlagsView {
+  overrides: Record<string, string | null>;
+  boot: Record<string, string | null>;
+  effective: Record<string, string | null>;
+  containerized: boolean;
+}
+
 export const systemConfigService = {
   /**
    * Get system configuration
@@ -139,6 +146,18 @@ export const systemConfigService = {
     lastSyncAt: string;
   }>> => {
     const response = await api.post('/system-config/sync', {}, { timeout: 60_000 });
+    return response.data;
+  },
+
+  getHostFlags: async (): Promise<ApiResponse<HostFlagsView>> => {
+    const response = await api.get('/system-config/host-flags');
+    return response.data;
+  },
+
+  updateHostFlags: async (
+    overrides: Record<string, string | null>,
+  ): Promise<ApiResponse<HostFlagsView>> => {
+    const response = await api.put('/system-config/host-flags', { overrides });
     return response.data;
   },
 

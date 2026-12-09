@@ -770,6 +770,9 @@ model SystemConfig {
   zerosslEabKid     String?
   zerosslEabHmacKey String?
 
+  /// This server only. Not included in slave sync. Applied to the API process on save and at startup.
+  hostFlagOverrides Json @default("{}")
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

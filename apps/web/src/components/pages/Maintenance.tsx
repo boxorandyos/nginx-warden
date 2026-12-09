@@ -20,6 +20,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { toast } from 'sonner';
 import { systemConfigService } from '@/services/system-config.service';
+import { HostFlagsCard } from '@/components/maintenance/HostFlagsCard';
 
 export default function Maintenance() {
   const { t } = useTranslation();
@@ -249,6 +250,8 @@ export default function Maintenance() {
           <AlertDescription>{t('configuration.readOnlyHint')}</AlertDescription>
         </Alert>
       )}
+
+      {isAdmin && <HostFlagsCard />}
 
       <Card>
         <CardHeader>
