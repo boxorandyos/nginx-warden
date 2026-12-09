@@ -8,6 +8,8 @@ import { crsRulesService } from './services/crs-rules.service';
 import { modSecSetupService } from './services/modsec-setup.service';
 import { AddCustomRuleDto, UpdateModSecRuleDto, ToggleCRSRuleDto, SetGlobalModSecDto } from './dto';
 import { CRSRule, ModSecRule, ModSecRuleWithDomain, GlobalModSecSettings, NginxReloadResult } from './modsec.types';
+import { validateCustomRuleSyntax } from './modsec-rule-syntax';
+import { nginxTestFailureText } from '../domains/services/nginx-test-output';
 
 const execAsync = promisify(exec);
 
@@ -109,6 +111,26 @@ export class ModSecService {
   }
 
   /**
+   * Reject a body before it is written into the globally included rules directory.
+   */
+  private assertRuleSyntax(content: string): void {
+    const syntax = validateCustomRuleSyntax(content);
+    if (!syntax.valid) {
+      throw new Error(`Invalid ModSecurity rule: ${syntax.error}`);
+    }
+  }
+
+  /**
+   * Write to a name nginx does not include (`*.conf` does not match `*.conf.pending`),
+   * then rename into the included path.
+   */
+  private async writeRuleFile(targetFilePath: string, content: string): Promise<void> {
+    const pending = `${targetFilePath}.pending`;
+    await fs.writeFile(pending, content, 'utf-8');
+    await fs.rename(pending, targetFilePath);
+  }
+
+  /**
    * Test nginx configuration validity
    */
   private async testNginxConfig(): Promise<{ valid: boolean; error?: string }> {
@@ -116,7 +138,7 @@ export class ModSecService {
       await execAsync('nginx -t 2>&1');
       return { valid: true };
     } catch (error: any) {
-      const errorMessage = error.stderr || error.stdout || error.message;
+      const errorMessage = nginxTestFailureText(error);
       logger.error('Nginx configuration test failed:', errorMessage);
       return { valid: false, error: errorMessage };
     }
@@ -382,6 +404,8 @@ export class ModSecService {
       }
     }
 
+    this.assertRuleSyntax(dto.ruleContent);
+
     // Validate rule IDs for duplicates
     const ruleIdValidation = await this.validateRuleIds(dto.ruleContent);
     if (!ruleIdValidation.valid) {
@@ -402,7 +426,7 @@ export class ModSecService {
         : `custom_${rule.id}.conf.disabled`;
       ruleFilePath = path.join(MODSEC_CUSTOM_RULES_PATH, ruleFileName);
 
-      await fs.writeFile(ruleFilePath, dto.ruleContent, 'utf-8');
+      await this.writeRuleFile(ruleFilePath, dto.ruleContent);
       logger.info(`Custom ModSecurity rule file created: ${ruleFilePath}`);
 
       // Test nginx configuration if rule is enabled
@@ -463,6 +487,12 @@ export class ModSecService {
       throw new Error('ModSecurity rule not found');
     }
 
+    const willEnable = dto.enabled !== undefined ? dto.enabled : rule.enabled;
+    const nextContent = dto.ruleContent !== undefined ? dto.ruleContent : rule.ruleContent;
+    if (willEnable) {
+      this.assertRuleSyntax(nextContent);
+    }
+
     // Validate rule IDs for duplicates if content is being updated
     if (dto.ruleContent !== undefined) {
       const ruleIdValidation = await this.validateRuleIds(dto.ruleContent, id);
@@ -510,8 +540,8 @@ export class ModSecService {
       if (dto.ruleContent !== undefined) {
         const targetFilePath = updatedRule.enabled ? enabledFilePath : disabledFilePath;
         
-        // Write new content to target file
-        await fs.writeFile(targetFilePath, dto.ruleContent, 'utf-8');
+        // Write outside the *.conf include, then rename into place.
+        await this.writeRuleFile(targetFilePath, dto.ruleContent);
         logger.info(`Custom ModSecurity rule file updated: ${targetFilePath}`);
 
         // Remove old file if it has different name

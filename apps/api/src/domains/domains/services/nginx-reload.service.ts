@@ -1,9 +1,12 @@
-import { exec } from 'child_process';
+import { exec, execFile } from 'child_process';
 import { promisify } from 'util';
+import path from 'path';
 import logger from '../../../utils/logger';
 import { NginxReloadResult, EnvironmentInfo } from '../domains.types';
+import { nginxTestFailureText } from './nginx-test-output';
 
 const execAsync = promisify(exec);
+const execFileAsync = promisify(execFile);
 
 /**
  * Service for reloading and restarting Nginx safely
@@ -24,16 +27,38 @@ export class NginxReloadService {
   }
 
   /**
-   * Test nginx configuration validity
+   * Test nginx configuration validity.
+   * Prefer [emerg] text over [warn] lines. One missing certificate must not
+   * fail the reload: disable that site and test again.
    */
   private async testConfig(): Promise<{ success: boolean; error?: string }> {
+    const first = await this.runNginxTest();
+    if (first.success || !first.error || !/cannot load certificate/i.test(first.error)) {
+      return first;
+    }
+    logger.warn('nginx -t failed on a missing certificate; disabling that site and retrying');
+    await this.repairMissingCertSites();
+    return this.runNginxTest();
+  }
+
+  private async runNginxTest(): Promise<{ success: boolean; error?: string }> {
     try {
       await execAsync('nginx -t', { timeout: 15000 });
       logger.info('✅ Nginx configuration test passed');
       return { success: true };
     } catch (error: any) {
-      logger.error('❌ Nginx configuration test failed:', error.stderr);
-      return { success: false, error: error.stderr };
+      const text = nginxTestFailureText(error);
+      logger.error('❌ Nginx configuration test failed:', text);
+      return { success: false, error: text };
+    }
+  }
+
+  private async repairMissingCertSites(): Promise<void> {
+    const script = path.resolve(process.cwd(), '..', '..', 'scripts', 'repair-nginx-missing-certs.sh');
+    try {
+      await execFileAsync('bash', [script], { timeout: 30000 });
+    } catch (error: any) {
+      logger.warn('Missing-certificate repair before nginx reload failed:', error?.message || error);
     }
   }
 
@@ -80,7 +105,7 @@ export class NginxReloadService {
       logger.warn('⚠️ Nginx reload reported as not running, fallback to restart');
       return false;
     } catch (error: any) {
-      logger.error('❌ Graceful reload failed:', error.message);
+      logger.error('❌ Graceful reload failed:', nginxTestFailureText(error));
       return false;
     }
   }
@@ -147,7 +172,7 @@ export class NginxReloadService {
       logger.info('✅ Nginx restarted successfully');
       return true;
     } catch (error: any) {
-      logger.error('❌ Nginx restart failed:', error.stderr || error.message);
+      logger.error('❌ Nginx restart failed:', nginxTestFailureText(error));
       throw error;
     }
   }

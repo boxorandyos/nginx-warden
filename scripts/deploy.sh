@@ -478,50 +478,11 @@ EOF
     log "✓ ACME challenge snippet created"
 fi
 
-# Setup systemd services
+# Setup systemd services (Docker Postgres, preview flags owned by package.json)
 log "Setting up systemd services..."
-
-# Backend service
-cat > /etc/systemd/system/nginx-warden-backend.service <<EOF
-[Unit]
-Description=Nginx Warden Backend
-After=network.target postgresql.service
-
-[Service]
-Type=simple
-User=root
-WorkingDirectory=${BACKEND_DIR}
-Environment=NODE_ENV=production
-ExecStart=$(which node) dist/index.js
-Restart=always
-RestartSec=10
-StandardOutput=append:/var/log/nginx-warden-backend.log
-StandardError=append:/var/log/nginx-warden-backend-error.log
-
-[Install]
-WantedBy=multi-user.target
-EOF
-
-# Frontend service (if using preview mode)
-cat > /etc/systemd/system/nginx-warden-frontend.service <<EOF
-[Unit]
-Description=Nginx Warden Frontend
-After=network.target
-
-[Service]
-Type=simple
-User=root
-WorkingDirectory=${FRONTEND_DIR}
-Environment=NODE_ENV=production
-ExecStart=$(which pnpm) preview --host 0.0.0.0 --port ${WARDEN_UI_PORT}
-Restart=always
-RestartSec=10
-StandardOutput=append:/var/log/nginx-warden-frontend.log
-StandardError=append:/var/log/nginx-warden-frontend-error.log
-
-[Install]
-WantedBy=multi-user.target
-EOF
+# shellcheck disable=SC1091
+source "${SCRIPT_DIR}/install-systemd-units.sh"
+install_nginx_warden_units
 
 # Reload systemd
 systemctl daemon-reload
@@ -611,6 +572,14 @@ else
         log "✓ Nginx configuration test passed after cert repair"
         ensure_nginx_running warn >> "$LOG_FILE" 2>&1 || true
     else
+    if printf '%s\n' "$(nginx -t 2>&1 || true)" | grep -q 'cannot load certificate'; then
+        warn "nginx -t still reports a missing certificate. Repairing loaded sites again before touching nginx.conf"
+        bash "${SCRIPT_DIR}/repair-nginx-missing-certs.sh" >> "$LOG_FILE" 2>&1 || true
+    fi
+    if nginx -t >> "$LOG_FILE" 2>&1; then
+        log "✓ Nginx configuration test passed after another missing-cert repair"
+        ensure_nginx_running warn >> "$LOG_FILE" 2>&1 || true
+    else
     warn "Nginx configuration test failed, reverting to backup"
     cp -f "${BACKUP_FILE}" /etc/nginx/nginx.conf
     
@@ -618,7 +587,8 @@ else
     echo -e "${RED}Nginx configuration error:${NC}" | tee -a "$LOG_FILE"
     nginx -t 2>&1 | tee -a "$LOG_FILE"
     
-    warn "Reverted to original configuration"
+    warn "Reverted to original configuration (sites that referenced a missing certificate stay disabled)"
+    fi
     fi
 fi
 

@@ -2,11 +2,10 @@ import logger from '../../../utils/logger';
 import { sslRepository } from '../ssl.repository';
 import { acmeService } from './acme.service';
 import {
-  inferProviderFromIssuer,
   isAcmeRenewable,
-  normalizeAcmeProvider,
   toPrismaAcmeProvider,
 } from '../ssl-issuer.util';
+import { permanentAcmeBackoffMs, planAcmeRenewal } from '../acme-renew-plan';
 import prisma from '../../../config/database';
 import { nginxReloadService } from '../../domains/services/nginx-reload.service';
 
@@ -19,6 +18,8 @@ class SSLSchedulerService {
   private checkIntervalMs: number = 3600000;
   private renewThresholdDays: number = 30;
   private running = false;
+  /** certId -> epoch ms before which a permanent config error must not be retried */
+  private renewNotBefore = new Map<string, number>();
 
   async checkAndRenewExpiringCertificates(): Promise<void> {
     if (this.running) {
@@ -55,6 +56,14 @@ class SSLSchedulerService {
         }
 
         if (cert.validTo <= thresholdDate) {
+          const backoffUntil = this.renewNotBefore.get(cert.id) || 0;
+          if (backoffUntil > now.getTime()) {
+            logger.debug(
+              `[Auto-Renew] Skipping ${cert.domain.name}; permanent error backoff until ${new Date(backoffUntil).toISOString()}`
+            );
+            continue;
+          }
+
           const daysUntilExpiry = Math.floor(
             (cert.validTo.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)
           );
@@ -107,14 +116,26 @@ class SSLSchedulerService {
     try {
       logger.info(`[Auto-Renew] Starting renewal for ${domainName}`);
 
-      const provider =
-        normalizeAcmeProvider(meta.acmeProvider) ||
-        inferProviderFromIssuer(meta.issuer) ||
-        acmeService.getDefaultCA();
+      const plan = planAcmeRenewal({
+        storedProvider: meta.acmeProvider,
+        issuer: meta.issuer,
+        defaultProvider: acmeService.getDefaultCA(),
+        eabKid: meta.eabKid,
+        eabHmacKey: meta.eabHmacKey,
+      });
+      const provider = plan.provider;
+      if (plan.fellBackFromZeroSsl) {
+        logger.warn(
+          `ZeroSSL EAB not configured; renewing ${domainName} with Let's Encrypt instead`
+        );
+      }
 
-      // Our 30-day policy already decided this cert is due; force so acme.sh
-      // does not skip based on its own (often 60-day) remaining window.
-      const certFiles = await acmeService.renewCertificate(domainName, {
+      // Same path as a manual force renew: re-issue so a CA switch (ZeroSSL →
+      // Let's Encrypt) is not blocked by acme.sh --renew, which throws before
+      // acme.sh when provider is zerossl and EAB is empty.
+      const certFiles = await acmeService.issueCertificate({
+        domain: domainName,
+        email: undefined,
         provider,
         force: true,
         eabKid: meta.eabKid,
@@ -168,6 +189,14 @@ class SSLSchedulerService {
       if (errorMsg.includes('not yet due for renewal')) {
         logger.info(`[Auto-Renew] ℹ️  Certificate for ${domainName} is not yet due for renewal`);
         return;
+      }
+
+      const backoffMs = permanentAcmeBackoffMs(errorMsg);
+      if (backoffMs) {
+        this.renewNotBefore.set(certId, Date.now() + backoffMs);
+        logger.warn(
+          `[Auto-Renew] Permanent configuration error for ${domainName}; backing off ${Math.round(backoffMs / 3600000)}h: ${errorMsg}`
+        );
       }
 
       logger.error(`[Auto-Renew] ❌ Failed to renew certificate for ${domainName}:`, error.message);

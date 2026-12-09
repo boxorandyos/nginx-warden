@@ -7,7 +7,7 @@
     "dev": "vite --port 8088 --host 0.0.0.0",
     "build": "vite build",
     "build:dev": "vite build --mode development",
-    "preview": "vite preview --port 8088 --host 0.0.0.0",
+    "preview": "vite preview --host 0.0.0.0 --port ${WARDEN_UI_PORT:-8088}",
     "lint": "eslint .",
     "clean": "rm -rf dist node_modules .turbo"
   },

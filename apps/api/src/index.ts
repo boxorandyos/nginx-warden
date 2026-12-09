@@ -17,6 +17,7 @@ import { sslSchedulerService } from './domains/ssl/services/ssl-scheduler.servic
 import { slaveSyncSchedulerService } from './domains/cluster/services/slave-sync-scheduler.service';
 import { nginxSslHealService } from './domains/ssl/services/nginx-ssl-heal.service';
 import { ensureIdentityDefaults } from './domains/identity/services/policy.service';
+import { retryWithBackoff } from './utils/retry';
 
 const app: Application = express();
 let server: ReturnType<Application['listen']> | null = null;
@@ -97,7 +98,19 @@ modSecSetupService.initializeModSecurityConfig().catch((error) => {
 });
 
 async function startServer(): Promise<void> {
-  await loadPortalCorsFromDatabase();
+  // Postgres runs in Docker (nginx-warden-postgres), which is not ordered by
+  // postgresql.service. Retry instead of exiting on the first refused connection.
+  await retryWithBackoff(() => loadPortalCorsFromDatabase(), {
+    attempts: 12,
+    initialDelayMs: 1000,
+    maxDelayMs: 10_000,
+    onRetry: (error, attempt, delayMs) => {
+      const message = error instanceof Error ? error.message : String(error);
+      logger.warn(
+        `Database not ready (attempt ${attempt}/12, retry in ${delayMs}ms). ${message}`
+      );
+    },
+  });
 
   try {
     await ensureIdentityDefaults();

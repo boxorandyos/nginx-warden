@@ -299,6 +299,13 @@ log "✓ Frontend build completed"
 # Step 5: Restart services
 log "Step 5/6: Starting services..."
 
+# Refresh units from git: drop postgresql.service (DB is Docker) and duplicated vite preview flags.
+export WARDEN_UI_PORT="${UI_PORT}"
+# shellcheck disable=SC1091
+source "${SCRIPT_DIR}/install-systemd-units.sh"
+install_nginx_warden_units
+log "✓ Systemd units refreshed"
+
 # Database should already be running from Step 3, just verify
 if ! docker ps | grep -q "${DB_CONTAINER_NAME}"; then
     error "Database container stopped unexpectedly. Please check Docker status."
@@ -359,11 +366,25 @@ if [ -f "$PROJECT_DIR/config/nginx.conf" ]; then
         warn "nginx -t failed after copying nginx.conf — attempting missing-cert repair and retry"
         bash "${SCRIPT_DIR}/repair-nginx-missing-certs.sh" >> "$LOG_FILE" 2>&1 || true
         if ! nginx -t >> "$LOG_FILE" 2>&1; then
-            if [ -f "${BACKUP_FILE}" ]; then
-                cp -a "${BACKUP_FILE}" "${ORIGINAL_FILE_NGINX}" || warn "Failed to restore nginx.conf from backup"
-                log "✓ Restored previous nginx.conf after failed nginx -t"
+            if printf '%s\n' "$(nginx -t 2>&1 || true)" | grep -q 'cannot load certificate'; then
+                warn "nginx -t still reports a missing certificate after repair. Restoring nginx.conf does not fix sites-enabled; repair should have disabled that site."
+                bash "${SCRIPT_DIR}/repair-nginx-missing-certs.sh" >> "$LOG_FILE" 2>&1 || true
+                if nginx -t >> "$LOG_FILE" 2>&1; then
+                    log "✓ Nginx configuration test passed after a second missing-cert repair"
+                else
+                    if [ -f "${BACKUP_FILE}" ]; then
+                        cp -a "${BACKUP_FILE}" "${ORIGINAL_FILE_NGINX}" || warn "Failed to restore nginx.conf from backup"
+                        log "✓ Restored previous nginx.conf after failed nginx -t (sites with missing PEMs stay disabled)"
+                    fi
+                    error "Nginx configuration test failed. Previous nginx.conf restored if a backup existed. Sites that referenced a missing certificate stay disabled. Check logs: tail -f $LOG_FILE"
+                fi
+            else
+                if [ -f "${BACKUP_FILE}" ]; then
+                    cp -a "${BACKUP_FILE}" "${ORIGINAL_FILE_NGINX}" || warn "Failed to restore nginx.conf from backup"
+                    log "✓ Restored previous nginx.conf after failed nginx -t"
+                fi
+                error "Nginx configuration test failed. Previous config restored if backup existed. Check logs: tail -f $LOG_FILE"
             fi
-            error "Nginx configuration test failed. Previous config restored if backup existed. Check logs: tail -f $LOG_FILE"
         fi
     fi
     # Reload if active; if inactive (or ports held by orphan nginx), clear orphans then start.

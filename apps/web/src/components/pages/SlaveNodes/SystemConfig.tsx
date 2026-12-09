@@ -457,17 +457,23 @@ const SystemConfig = ({ systemConfig, isLoading }: SystemConfigProps) => {
                   />
                 </div>
                 <div className="grid gap-2 sm:col-span-2">
-                  <Label htmlFor="kauth">{t("nodes.system.keepalivedAuth")}</Label>
+                  <Label htmlFor="kauth">{t("nodes.system.keepalivedAuth")} (8)</Label>
                   <Input
                     id="kauth"
                     type="password"
                     autoComplete="new-password"
+                    maxLength={8}
                     value={kaForm.keepalivedAuthPass}
-                    onChange={(e) => setKaForm((f) => ({ ...f, keepalivedAuthPass: e.target.value }))}
+                    onChange={(e) =>
+                      setKaForm((f) => ({ ...f, keepalivedAuthPass: e.target.value.slice(0, 8) }))
+                    }
                     placeholder={systemConfig?.keepalivedAuthPassSet ? t("nodes.system.keepalivedAuthKeep") : "warden01"}
                     className="font-mono"
+                    aria-describedby="kauth-hint"
                   />
-                  <p className="text-xs text-muted-foreground">{t("nodes.system.keepalivedAuthHint")}</p>
+                  <p id="kauth-hint" className="text-xs text-muted-foreground">
+                    {t("nodes.system.keepalivedAuthHint")} ({kaForm.keepalivedAuthPass.length}/8)
+                  </p>
                 </div>
               </div>
             )}

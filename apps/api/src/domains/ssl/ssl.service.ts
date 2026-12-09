@@ -16,12 +16,11 @@ import {
   UpdateSSLDto,
 } from './dto';
 import {
-  AcmeProviderId,
-  inferProviderFromIssuer,
   isAcmeRenewable,
   normalizeAcmeProvider,
   toPrismaAcmeProvider,
 } from './ssl-issuer.util';
+import { planAcmeRenewal } from './acme-renew-plan';
 import { nginxReloadService } from '../domains/services/nginx-reload.service';
 import { nginxConfigService } from '../domains/services/nginx-config.service';
 import { domainsRepository } from '../domains/domains.repository';
@@ -616,25 +615,23 @@ export class SSLService {
     }
 
     const force = options.force !== false;
-    let provider: AcmeProviderId =
-      storedProvider || inferProviderFromIssuer(cert.issuer) || acmeService.getDefaultCA();
 
     const systemConfig = await prisma.systemConfig.findFirst();
     const eabKid = systemConfig?.zerosslEabKid || undefined;
     const eabHmacKey = systemConfig?.zerosslEabHmacKey || undefined;
-    const hasZerosslEab = Boolean(eabKid && eabHmacKey);
+    const plan = planAcmeRenewal({
+      storedProvider,
+      issuer: cert.issuer,
+      defaultProvider: acmeService.getDefaultCA(),
+      eabKid,
+      eabHmacKey,
+    });
+    const provider = plan.provider;
 
     // Pre-update installs issued via ZeroSSL; without EAB renew cannot succeed — use Let's Encrypt
-    if (provider === 'zerossl' && !hasZerosslEab) {
+    if (plan.fellBackFromZeroSsl) {
       logger.warn(
         `ZeroSSL EAB not configured; renewing ${cert.domain.name} with Let's Encrypt instead`
-      );
-      provider = 'letsencrypt';
-    }
-
-    if (provider === 'zerossl' && !hasZerosslEab) {
-      throw new Error(
-        'ZeroSSL requires EAB credentials. Add them under Fleet → Configuration, or re-issue with Let\'s Encrypt.'
       );
     }
 

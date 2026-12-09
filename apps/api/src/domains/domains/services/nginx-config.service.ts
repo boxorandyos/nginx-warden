@@ -14,6 +14,8 @@ import {
   validateCustomLocations,
 } from './custom-locations.util';
 import { http2ListenModeFromNginxV, type Http2ListenMode } from './nginx-http2.util';
+import { nginxTestFailureText } from './nginx-test-output';
+import { sslStaplingDirectives } from './ssl-stapling.util';
 import { getMergedCorsOrigins } from '../../system/portal-access-sync.service';
 import { resolvePolicy } from '../../identity/services/policy.service';
 import { AuthRequirementTarget } from '@prisma/client';
@@ -62,8 +64,9 @@ export class NginxConfigService {
       logger.error('Nginx configuration validation failed:', output);
       return { valid: false, error: output };
     } catch (error: any) {
-      logger.error('Nginx configuration validation error:', error.message);
-      return { valid: false, error: error.message };
+      const text = nginxTestFailureText(error);
+      logger.error('Nginx configuration validation error:', text);
+      return { valid: false, error: text };
     }
   }
 
@@ -489,8 +492,7 @@ ${accessListsBlock}
     ssl_prefer_server_ciphers on;
     ssl_session_cache shared:SSL:10m;
     ssl_session_timeout 10m;
-    ssl_stapling on;
-    ssl_stapling_verify on;
+${sslStaplingDirectives(domain.sslCertificate.certificate)}
 
     # Security Headers
     ${hstsHeader}
