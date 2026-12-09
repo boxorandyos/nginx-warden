@@ -3,26 +3,16 @@ import { promisify } from 'util';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import logger from './logger';
+import { acmeChallengeSnippet } from '../domains/domains/services/acme-challenge.nginx';
+import { PATHS } from '../shared/constants/paths.constants';
 
 const execAsync = promisify(exec);
 
 const ACME_CHALLENGE_SNIPPET = `/etc/nginx/snippets/acme-challenge.conf`;
-const WEBROOT_PATH = `/var/www/html`;
+const WEBROOT_PATH = PATHS.WEBROOT;
 const ACME_CHALLENGE_PATH = `${WEBROOT_PATH}/.well-known/acme-challenge`;
 
-const ACME_SNIPPET_CONTENT = `# ACME Challenge for ZeroSSL/Let's Encrypt
-# Include this in your server blocks to enable webroot validation
-
-location ^~ /.well-known/acme-challenge/ {
-    default_type "text/plain";
-    root /var/www/html;
-    allow all;
-}
-
-location = /.well-known/acme-challenge/ {
-    return 404;
-}
-`;
+const ACME_SNIPPET_CONTENT = acmeChallengeSnippet();
 
 /**
  * Setup nginx snippets directory and ACME challenge configuration

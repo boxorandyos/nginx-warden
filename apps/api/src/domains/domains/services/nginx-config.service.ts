@@ -16,6 +16,7 @@ import {
 import { http2ListenModeFromNginxV, type Http2ListenMode } from './nginx-http2.util';
 import { nginxTestFailureText } from './nginx-test-output';
 import { sslStaplingDirectives } from './ssl-stapling.util';
+import { acmeChallengeLocationBlock, isAcmeHttp01Location } from './acme-challenge.nginx';
 import { getMergedCorsOrigins } from '../../system/portal-access-sync.service';
 import { resolvePolicy } from '../../identity/services/policy.service';
 import { AuthRequirementTarget } from '@prisma/client';
@@ -310,6 +311,10 @@ upstream ${upstreamName}_backend {
           : (domain.customLocations as any).locations || [];
 
         locations.forEach((loc: any) => {
+          if (isAcmeHttp01Location(String(loc?.path || ''))) {
+            return;
+          }
+
           // Skip if config already contains proxy_pass or grpc_pass (user manages their own upstream)
           const hasProxyDirective = loc.config && (
             loc.config.includes('proxy_pass') || 
@@ -365,7 +370,8 @@ upstream ${locationUpstreamName}_backend {
     // SSL is only active when enabled AND a certificate exists (avoids redirect to broken HTTPS)
     const sslActive = Boolean(domain.sslEnabled && domain.sslCertificate);
 
-    // If SSL is enabled, HTTP server just redirects to HTTPS
+    // SSL vhosts redirect ordinary HTTP to HTTPS. The ACME path stays on
+    // port 80; a server-level return would run before that location.
     if (sslActive) {
       return `
 server {
@@ -376,11 +382,14 @@ ${realIpBlock}
     # Include ACL rules (IP whitelist/blacklist)
     include /etc/nginx/conf.d/acl-rules.conf;
 
-    # Include ACME challenge location for ZeroSSL/Let's Encrypt
-    include /etc/nginx/snippets/acme-challenge.conf;
+    # Serve the HTTP-01 token here. A server-level return runs before
+    # location matching and would redirect this path to HTTPS, where
+    # location / proxies it to the upstream.
+${acmeChallengeLocationBlock()}
 
-    # Redirect HTTP to HTTPS
-    return 301 https://$server_name$request_uri;
+    location / {
+        return 301 https://$server_name$request_uri;
+    }
 }
 `;
     }
@@ -405,8 +414,8 @@ ${accessListsBlock}
     # Include ACL rules (IP whitelist/blacklist)
     include /etc/nginx/conf.d/acl-rules.conf;
 
-    # Include ACME challenge location for ZeroSSL/Let's Encrypt
-    include /etc/nginx/snippets/acme-challenge.conf;
+    # HTTP-01 token, served from the webroot rather than the upstream.
+${acmeChallengeLocationBlock()}
 
     # Maximum request body size
     client_max_body_size ${clientMaxBodySize}M;
@@ -507,6 +516,9 @@ ${this.generateModsecurityCrowdsecServerBlock(domain)}
     access_log /var/log/nginx/${domain.name}_ssl_access.log main;
     error_log /var/log/nginx/${domain.name}_ssl_error.log warn;
 
+    # HTTP-01 token from the webroot. Proxying this path returns the upstream
+    # page, which Let's Encrypt rejects.
+${acmeChallengeLocationBlock()}
 ${gateway.locations}
 ${customLocations}
     location / {
@@ -822,7 +834,16 @@ ${healthCheckSettings}`;
       }
 
       const ordered = sortLocationsLongestFirst(
-        locations.filter((loc: any) => loc && loc.path)
+        locations.filter((loc: any) => {
+          if (!loc || !loc.path) return false;
+          if (isAcmeHttp01Location(String(loc.path))) {
+            logger.warn(
+              `Custom location ${loc.path} matches ACME HTTP-01 and is omitted so the challenge is served from the webroot`
+            );
+            return false;
+          }
+          return true;
+        })
       );
 
       const customBlocks = ordered.map((loc: any) => {
