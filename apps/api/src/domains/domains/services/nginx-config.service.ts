@@ -379,15 +379,15 @@ server {
     server_name ${domain.name};
 
 ${realIpBlock}
-    # Include ACL rules (IP whitelist/blacklist)
-    include /etc/nginx/conf.d/acl-rules.conf;
-
+    # No acl-rules.conf here. That file's URL rules are exact or regex
+    # locations, which would win over the redirect and answer HTTP themselves
+    # (often 404 from the default root). IP and URL rules still apply on HTTPS.
     # Serve the HTTP-01 token here. A server-level return runs before
     # location matching and would redirect this path to HTTPS, where
     # location / proxies it to the upstream.
 ${acmeChallengeLocationBlock()}
 
-    location / {
+    location ^~ / {
         return 301 https://$server_name$request_uri;
     }
 }

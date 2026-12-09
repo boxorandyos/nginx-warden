@@ -103,6 +103,10 @@ describe('acmeChallengeLocationBlock', () => {
     expect(isAcmeHttp01Location('/.well-known/acme-challenge/extra')).toBe(true);
     expect(isAcmeHttp01Location('/api')).toBe(false);
     expect(isAcmeHttp01Location('~ ^/.well-known/acme-challenge/')).toBe(false);
+    expect(isAcmeHttp01Location('=/.well-known/acme-challenge/')).toBe(true);
+    expect(isAcmeHttp01Location('= /.well-known/acme-challenge/')).toBe(true);
+    expect(isAcmeHttp01Location('="/.well-known/acme-challenge/token"')).toBe(true);
+    expect(isAcmeHttp01Location('=/other')).toBe(false);
   });
 });
 
@@ -128,12 +132,21 @@ describe('vhost ACME HTTP-01', () => {
     const beforeLocations = source.slice(0, source.search(/\blocation\b/));
     expect(beforeLocations).not.toMatch(/\breturn\b/);
     expect(config).not.toContain('include /etc/nginx/snippets/acme-challenge.conf');
+    // URL ACL locations are exact or regex and would handle the request
+    // instead of redirecting it to HTTPS.
+    expect(config).not.toContain('include /etc/nginx/conf.d/acl-rules.conf');
 
     expectStaticChallenge(config);
 
-    const redirect = locationBlocks(config).find((b) => b.header === '/');
+    const redirect = locationBlocks(config).find((b) => b.header === '^~ /');
     expect(redirect?.body).toContain('return 301 https://$server_name$request_uri');
     expect(redirect?.body).not.toMatch(/proxy_pass/);
+  });
+
+  it('still applies ACL rules on the HTTPS server', async () => {
+    const config = await httpsBlock(domain());
+    expect(config).toContain('include /etc/nginx/conf.d/acl-rules.conf');
+    expectStaticChallenge(config);
   });
 
   it('serves the same file on HTTPS instead of proxying the challenge', async () => {
@@ -174,6 +187,36 @@ describe('vhost ACME HTTP-01', () => {
     expect(blocks.find((b) => b.header === '/')?.body).toContain(
       'proxy_pass http://boxorandyos_com_backend'
     );
+    expect(config).toContain('include /etc/nginx/conf.d/acl-rules.conf');
+  });
+
+  it('drops exact ACME locations that would outrank the webroot block', async () => {
+    const config = await httpBlock(
+      domain({
+        sslEnabled: false,
+        sslCertificate: null,
+        customLocations: [
+          {
+            path: '=/.well-known/acme-challenge/',
+            useUpstream: false,
+            config: 'proxy_pass http://10.0.0.9;',
+          },
+          {
+            path: '=/.well-known/acme-challenge/token',
+            useUpstream: true,
+            upstreamType: 'proxy_pass',
+            upstreams: [{ host: '10.0.0.9', port: 80 }],
+          },
+        ],
+      })
+    );
+
+    expectStaticChallenge(config);
+    const blocks = locationBlocks(config);
+    const acme = blocks.filter((b) => b.header.includes('acme-challenge'));
+    expect(acme).toHaveLength(2);
+    expect(acme.every((b) => !/proxy_pass/.test(b.body))).toBe(true);
+    expect(config).not.toContain('10.0.0.9');
   });
 
   it('serves the challenge from the default site webroot', () => {

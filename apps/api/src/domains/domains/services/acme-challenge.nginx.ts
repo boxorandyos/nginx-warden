@@ -26,19 +26,33 @@ export function acmeChallengeLocationBlock(): string {
 }
 
 /**
- * True for a prefix location that would take the HTTP-01 path away from
- * {@link acmeChallengeLocationBlock}. Regex and exact matchers are left alone;
- * the `^~` challenge location still wins over those.
+ * True when a custom location would take the HTTP-01 path away from
+ * {@link acmeChallengeLocationBlock}.
+ *
+ * Prefix locations and exact `=` locations both qualify. An exact match
+ * outranks `^~`, so `=/.well-known/acme-challenge/` either duplicates the
+ * challenge location (`nginx -t` fails) or proxies that URL.
+ * Regex locations are left alone: `^~` still wins over them.
  */
 export function isAcmeHttp01Location(raw: string): boolean {
   const trimmed = (raw || '').trim();
-  if (!trimmed || trimmed.startsWith('~') || trimmed.startsWith('=')) {
+  if (!trimmed || trimmed.startsWith('~')) {
     return false;
   }
-  const path = normalizeLocationPath(trimmed);
+  let path = trimmed;
+  if (path.startsWith('=')) {
+    path = path.slice(1).trim();
+    if (
+      (path.startsWith('"') && path.endsWith('"')) ||
+      (path.startsWith("'") && path.endsWith("'"))
+    ) {
+      path = path.slice(1, -1).trim();
+    }
+  }
+  const normalized = normalizeLocationPath(path);
   return (
-    path === '/.well-known/acme-challenge' ||
-    path.startsWith('/.well-known/acme-challenge/')
+    normalized === '/.well-known/acme-challenge' ||
+    normalized.startsWith('/.well-known/acme-challenge/')
   );
 }
 
