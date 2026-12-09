@@ -65,7 +65,11 @@ export const runSystemUpdate = async (req: AuthRequest, res: Response): Promise<
       scheduled: result.scheduled,
       logFile: result.logFile,
     });
-    ResponseUtil.success(res, result, 'System update scheduled');
+    ResponseUtil.success(
+      res,
+      result,
+      result.scheduled ? 'System update scheduled' : 'System update was not run; it is only planned',
+    );
   } catch (error: unknown) {
     logger.error('System update error:', error);
     const message = error instanceof Error ? error.message : 'System update failed';

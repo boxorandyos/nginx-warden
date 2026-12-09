@@ -239,6 +239,7 @@
   "configuration.systemUpdate.logEmpty": "На этом хосте ещё нет файла журнала обновления.",
   "configuration.systemUpdate.logFileEmpty": "Файл журнала есть, но он пуст.",
   "configuration.systemUpdate.toast.success": "Обновление системы завершено.",
+  "configuration.systemUpdate.toast.planned": "Обновление системы не выполнено. Оно только запланировано, пока не задано WARDEN_ALLOW_HOST_UPDATE=1.",
   "configuration.systemUpdate.toast.scheduled": "Обновление запущено в фоне. Ход смотрите в журнале сервера.",
   "configuration.runtime.title": "Версии среды выполнения",
   "configuration.runtime.description": "Новые установки используют новейшую ветку долгосрочной поддержки, на которой может работать этот выпуск. Эти кнопки запускают перенос на этом сервере. PostgreSQL копируется рядом с рабочей базой. API продолжает использовать исходную, пока вы не измените DATABASE_URL.",

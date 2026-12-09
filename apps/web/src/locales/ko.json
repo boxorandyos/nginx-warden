@@ -239,6 +239,7 @@
   "configuration.systemUpdate.logEmpty": "이 호스트에는 아직 업데이트 로그 파일이 없습니다.",
   "configuration.systemUpdate.logFileEmpty": "로그 파일은 있지만 비어 있습니다.",
   "configuration.systemUpdate.toast.success": "시스템 업데이트가 완료되었습니다.",
+  "configuration.systemUpdate.toast.planned": "시스템 업데이트는 실행되지 않았습니다. WARDEN_ALLOW_HOST_UPDATE=1이 설정되기 전까지는 계획만 되어 있습니다.",
   "configuration.systemUpdate.toast.scheduled": "업데이트가 백그라운드에서 시작되었습니다. 진행은 서버 로그를 확인하십시오.",
   "configuration.runtime.title": "런타임 버전",
   "configuration.runtime.description": "새 설치는 이 릴리스가 실행할 수 있는 최신 장기 지원 계열을 사용합니다. 이 단추는 이 서버에서 그 이전을 시작합니다. PostgreSQL 은 실행 중인 데이터베이스 옆에 복사됩니다. DATABASE_URL 을 바꾸기 전까지 API 는 원래 데이터베이스를 계속 사용합니다.",

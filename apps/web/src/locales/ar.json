@@ -239,6 +239,7 @@
   "configuration.systemUpdate.logEmpty": "لا يوجد ملف سجل تحديث على هذا المضيف بعد.",
   "configuration.systemUpdate.logFileEmpty": "ملف السجل موجود لكنه فارغ.",
   "configuration.systemUpdate.toast.success": "اكتمل تحديث النظام.",
+  "configuration.systemUpdate.toast.planned": "لم يُشغَّل تحديث النظام. يبقى مخططًا فقط إلى أن يُضبط WARDEN_ALLOW_HOST_UPDATE=1.",
   "configuration.systemUpdate.toast.scheduled": "بدأ التحديث في الخلفية. راجع سجل الخادم للمتابعة.",
   "configuration.runtime.title": "إصدارات بيئة التشغيل",
   "configuration.runtime.description": "تستخدم التثبيتات الجديدة أحدث خط طويل الأمد يستطيع هذا الإصدار تشغيله. تبدأ هذه الأزرار ذلك النقل على هذا الخادم. يُنسخ PostgreSQL بجانب قاعدة البيانات العاملة. يستمر API في استخدام الأصل حتى تغيّر DATABASE_URL.",

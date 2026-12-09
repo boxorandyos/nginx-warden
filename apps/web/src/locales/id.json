@@ -239,6 +239,7 @@
   "configuration.systemUpdate.logEmpty": "Belum ada berkas log pembaruan di host ini.",
   "configuration.systemUpdate.logFileEmpty": "Berkas log ada tetapi kosong.",
   "configuration.systemUpdate.toast.success": "Pembaruan sistem selesai.",
+  "configuration.systemUpdate.toast.planned": "Pembaruan sistem tidak dijalankan. Pembaruan hanya direncanakan sampai WARDEN_ALLOW_HOST_UPDATE=1.",
   "configuration.systemUpdate.toast.scheduled": "Pembaruan dimulai di latar belakang. Lihat log server untuk progres.",
   "configuration.runtime.title": "Versi runtime",
   "configuration.runtime.description": "Pemasangan baru memakai jalur jangka panjang terbaru yang dapat dijalankan rilis ini. Tombol ini memulai perpindahan itu di server ini. PostgreSQL disalin di samping basis data yang hidup. API tetap memakai yang asli sampai Anda mengubah DATABASE_URL.",

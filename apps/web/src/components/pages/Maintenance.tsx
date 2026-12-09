@@ -87,16 +87,12 @@ export default function Maintenance() {
         return;
       }
       queryClient.invalidateQueries({ queryKey: ['system-config', 'system-update-log'] });
-      if (res.data?.output) {
-        toast.success(
-          res.data.scheduled
-            ? t('configuration.systemUpdate.toast.scheduled')
-            : t('configuration.systemUpdate.toast.success')
-        );
-      }
       if (res.data?.scheduled) {
+        toast.success(t('configuration.systemUpdate.toast.scheduled'));
         setPollUpdateLog(true);
+        return;
       }
+      toast.info(t('configuration.systemUpdate.toast.planned'));
     },
     onError: (err: unknown) => {
       const msg =

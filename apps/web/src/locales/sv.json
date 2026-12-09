@@ -239,6 +239,7 @@
   "configuration.systemUpdate.logEmpty": "Ingen uppdateringslogg på den här värden ännu.",
   "configuration.systemUpdate.logFileEmpty": "Loggfilen finns men är tom.",
   "configuration.systemUpdate.toast.success": "Systemuppdateringen är klar.",
+  "configuration.systemUpdate.toast.planned": "Systemuppdateringen kördes inte. Den är bara planerad tills WARDEN_ALLOW_HOST_UPDATE=1.",
   "configuration.systemUpdate.toast.scheduled": "Uppdateringen har startat i bakgrunden. Se serverloggen för förloppet.",
   "configuration.runtime.title": "Versioner av körningsmiljö",
   "configuration.runtime.description": "Nya installationer använder den senaste långsiktiga linjen som den här versionen kan köra. Dessa knappar startar flytten på den här servern. PostgreSQL kopieras bredvid den aktiva databasen. API fortsätter använda originalet tills du ändrar DATABASE_URL.",

@@ -239,6 +239,7 @@
   "configuration.systemUpdate.logEmpty": "На цьому хості ще немає файлу журналу оновлення.",
   "configuration.systemUpdate.logFileEmpty": "Файл журналу існує, але він порожній.",
   "configuration.systemUpdate.toast.success": "Оновлення системи завершено.",
+  "configuration.systemUpdate.toast.planned": "Оновлення системи не виконано. Воно лише заплановане, доки не задано WARDEN_ALLOW_HOST_UPDATE=1.",
   "configuration.systemUpdate.toast.scheduled": "Оновлення запущено у фоні. Хід дивіться в журналі сервера.",
   "configuration.runtime.title": "Версії середовища виконання",
   "configuration.runtime.description": "Нові встановлення використовують найновішу гілку довгострокової підтримки, на якій може працювати цей випуск. Ці кнопки запускають перенесення на цьому сервері. PostgreSQL копіюється поруч із робочою базою. API продовжує використовувати початкову, доки ви не зміните DATABASE_URL.",
