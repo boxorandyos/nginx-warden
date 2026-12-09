@@ -3,6 +3,7 @@ import { open } from 'node:fs/promises';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import logger from '../../utils/logger';
+import { isGitBranchName, isGitRemoteName } from './host-flags';
 import { HOST_UPDATE_HINT, hostUpdateAllowed, webSystemUpdateEnabled } from './maintenance';
 
 /** Same path as scripts/update.sh (LOG_FILE) — shown in API response */
@@ -127,7 +128,7 @@ export async function runGithubUpdateAndInstallScript(): Promise<SystemUpdateRes
 
   const branch = (process.env.UPDATE_GIT_BRANCH || 'main').trim();
   const remote = (process.env.UPDATE_GIT_REMOTE || 'origin').trim();
-  if (!/^[a-zA-Z0-9_.-]+$/.test(branch) || !/^[a-zA-Z0-9_.-]+$/.test(remote)) {
+  if (!isGitBranchName(branch) || !isGitRemoteName(remote)) {
     throw new Error('Invalid UPDATE_GIT_BRANCH or UPDATE_GIT_REMOTE');
   }
 

@@ -16,6 +16,7 @@ import {
   bootEnvSnapshot,
   coerceStoredOverrides,
   describeHostFlags,
+  explicitHostFlagOverrides,
   parseHostFlagOverrides,
   type HostFlagsView,
 } from './host-flags';
@@ -105,7 +106,7 @@ export class SystemConfigService {
   async updateHostFlags(raw: unknown): Promise<HostFlagsView> {
     let overrides;
     try {
-      overrides = parseHostFlagOverrides(raw);
+      overrides = explicitHostFlagOverrides(parseHostFlagOverrides(raw), bootEnvSnapshot());
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'Invalid host flags';
       throw new ValidationError(message);

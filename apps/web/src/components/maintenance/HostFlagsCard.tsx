@@ -43,6 +43,51 @@ function hostCommandMode(view: HostFlagsView): HostCommandMode {
   return 'follow';
 }
 
+function looseInherited(value: string | null | undefined): '1' | '0' {
+  return value === '1' || value === 'true' ? '1' : '0';
+}
+
+function strictInherited(value: string | null | undefined): 'true' | 'false' {
+  return value === 'true' ? 'true' : 'false';
+}
+
+function hostInherited(value: string | null | undefined): HostCommandMode {
+  if (value === '1' || value === 'true') return 'allow';
+  if (value === '0' || value === 'false') return 'plan';
+  return 'follow';
+}
+
+/** Persist a flag only when it differs from the process environment. */
+function overridesFromForm(
+  form: HostFlagForm,
+  boot: HostFlagsView['boot'],
+): Record<string, string | null> {
+  const out: Record<string, string | null> = {};
+  const product = form.productUpdate ? '1' : '0';
+  if (product !== looseInherited(boot.ENABLE_WEB_SYSTEM_UPDATE)) {
+    out.ENABLE_WEB_SYSTEM_UPDATE = product;
+  }
+  if (form.hostCommands !== hostInherited(boot.WARDEN_ALLOW_HOST_UPDATE)) {
+    out.WARDEN_ALLOW_HOST_UPDATE =
+      form.hostCommands === 'allow' ? '1' : form.hostCommands === 'plan' ? '0' : null;
+  }
+  const remote = form.gitRemote.trim();
+  if (remote && remote !== (boot.UPDATE_GIT_REMOTE ?? '').trim()) out.UPDATE_GIT_REMOTE = remote;
+  const branch = form.gitBranch.trim();
+  if (branch && branch !== (boot.UPDATE_GIT_BRANCH ?? '').trim()) out.UPDATE_GIT_BRANCH = branch;
+  const noStash = form.noStash ? '1' : '0';
+  if (noStash !== looseInherited(boot.UPDATE_GIT_NO_STASH)) out.UPDATE_GIT_NO_STASH = noStash;
+  const nft = form.nftDisabled ? '1' : '0';
+  if (nft !== looseInherited(boot.NFT_APPLY_DISABLED)) out.NFT_APPLY_DISABLED = nft;
+  const lua = form.crowdsecLua ? 'true' : 'false';
+  if (lua !== strictInherited(boot.ENABLE_CROWDSEC_NGINX_LUA)) out.ENABLE_CROWDSEC_NGINX_LUA = lua;
+  const health = form.upstreamHealth ? 'true' : 'false';
+  if (health !== strictInherited(boot.UPSTREAM_HEALTH_ON_SAVE)) out.UPSTREAM_HEALTH_ON_SAVE = health;
+  const smtp = form.smtpSecure ? 'true' : 'false';
+  if (smtp !== strictInherited(boot.SMTP_SECURE)) out.SMTP_SECURE = smtp;
+  return out;
+}
+
 function toForm(view: HostFlagsView): HostFlagForm {
   return {
     productUpdate: looseOn(view.effective.ENABLE_WEB_SYSTEM_UPDATE),
@@ -91,18 +136,7 @@ export function HostFlagsCard() {
   const save = useMutation({
     mutationFn: () => {
       if (!form) throw new Error('Host flags are still loading');
-      return systemConfigService.updateHostFlags({
-        ENABLE_WEB_SYSTEM_UPDATE: form.productUpdate ? '1' : '0',
-        WARDEN_ALLOW_HOST_UPDATE:
-          form.hostCommands === 'allow' ? '1' : form.hostCommands === 'plan' ? '0' : null,
-        UPDATE_GIT_REMOTE: form.gitRemote.trim() || null,
-        UPDATE_GIT_BRANCH: form.gitBranch.trim() || null,
-        UPDATE_GIT_NO_STASH: form.noStash ? '1' : '0',
-        NFT_APPLY_DISABLED: form.nftDisabled ? '1' : '0',
-        ENABLE_CROWDSEC_NGINX_LUA: form.crowdsecLua ? 'true' : 'false',
-        UPSTREAM_HEALTH_ON_SAVE: form.upstreamHealth ? 'true' : 'false',
-        SMTP_SECURE: form.smtpSecure ? 'true' : 'false',
-      });
+      return systemConfigService.updateHostFlags(overridesFromForm(form, data?.boot ?? {}));
     },
     onSuccess: (res) => {
       if (!res.success) {

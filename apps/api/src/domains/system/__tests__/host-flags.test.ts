@@ -7,6 +7,8 @@ import {
   canonicalHostFlagValue,
   coerceStoredOverrides,
   describeHostFlags,
+  explicitHostFlagOverrides,
+  isGitBranchName,
   isHostFlagKey,
   parseHostFlagOverrides,
   resetHostFlagBootForTests,
@@ -83,8 +85,15 @@ describe('host flag allowlist', () => {
     expect(() => parseHostFlagOverrides({ ENABLE_CROWDSEC_NGINX_LUA: '1' })).toThrow(/true or false/);
     expect(() => parseHostFlagOverrides({ UPSTREAM_HEALTH_ON_SAVE: 'yes' })).toThrow(/true or false/);
     expect(() => parseHostFlagOverrides({ UPDATE_GIT_REMOTE: 'https://user:pass@github.com/a/b' })).toThrow(/git name/);
-    expect(() => parseHostFlagOverrides({ UPDATE_GIT_BRANCH: 'feature/foo' })).toThrow(/git name/);
     expect(() => parseHostFlagOverrides({ UPDATE_GIT_REMOTE: 'origin;rm' })).toThrow(/git name/);
+    expect(parseHostFlagOverrides({ UPDATE_GIT_BRANCH: 'feature/foo' })).toEqual({
+      UPDATE_GIT_BRANCH: 'feature/foo',
+    });
+    expect(isGitBranchName('release/1.2')).toBe(true);
+    expect(isGitBranchName('../etc')).toBe(false);
+    expect(isGitBranchName('feature/../x')).toBe(false);
+    expect(isGitBranchName('feature//x')).toBe(false);
+    expect(() => parseHostFlagOverrides({ UPDATE_GIT_BRANCH: '../etc' })).toThrow(/branch name/);
     expect(parseHostFlagOverrides({ UPDATE_GIT_REMOTE: ' origin ', UPDATE_GIT_BRANCH: '' })).toEqual({
       UPDATE_GIT_REMOTE: 'origin',
     });
@@ -189,6 +198,47 @@ describe('host flag override application', () => {
     expect(env.WARDEN_ALLOW_HOST_UPDATE).toBe('1');
     expect(env.SMTP_SECURE).toBe('false');
     expect(hostUpdateAllowed(false, env.WARDEN_ALLOW_HOST_UPDATE)).toBe(true);
+  });
+
+  it('leaves inherited process values unset so a later environment change still applies', () => {
+    const submitted = parseHostFlagOverrides({
+      ENABLE_WEB_SYSTEM_UPDATE: '1',
+      WARDEN_ALLOW_HOST_UPDATE: '1',
+      UPDATE_GIT_REMOTE: 'origin',
+      UPDATE_GIT_BRANCH: 'feature/foo',
+      UPDATE_GIT_NO_STASH: '0',
+      NFT_APPLY_DISABLED: '0',
+      ENABLE_CROWDSEC_NGINX_LUA: 'false',
+      UPSTREAM_HEALTH_ON_SAVE: 'false',
+      SMTP_SECURE: 'false',
+    });
+    expect(explicitHostFlagOverrides(submitted, {
+      WARDEN_ALLOW_HOST_UPDATE: '1',
+      UPDATE_GIT_REMOTE: 'origin',
+      UPDATE_GIT_BRANCH: 'feature/foo',
+    })).toEqual({
+      ENABLE_WEB_SYSTEM_UPDATE: '1',
+    });
+    expect(explicitHostFlagOverrides(
+      parseHostFlagOverrides({ WARDEN_ALLOW_HOST_UPDATE: null, ENABLE_WEB_SYSTEM_UPDATE: '0' }),
+      {},
+    )).toEqual({});
+    expect(explicitHostFlagOverrides(
+      parseHostFlagOverrides({ WARDEN_ALLOW_HOST_UPDATE: null }),
+      { WARDEN_ALLOW_HOST_UPDATE: 'true' },
+    )).toEqual({ WARDEN_ALLOW_HOST_UPDATE: null });
+    const env: HostFlagEnv = { WARDEN_ALLOW_HOST_UPDATE: '1', UPDATE_GIT_BRANCH: 'feature/foo' };
+    applyHostFlagOverrides(
+      explicitHostFlagOverrides(submitted, {
+        WARDEN_ALLOW_HOST_UPDATE: '1',
+        UPDATE_GIT_BRANCH: 'feature/foo',
+      }),
+      env,
+      { WARDEN_ALLOW_HOST_UPDATE: '1', UPDATE_GIT_BRANCH: 'feature/foo' },
+    );
+    expect(env.ENABLE_WEB_SYSTEM_UPDATE).toBe('1');
+    expect(env.WARDEN_ALLOW_HOST_UPDATE).toBe('1');
+    expect(env.UPDATE_GIT_BRANCH).toBe('feature/foo');
   });
 
   it('reports the effective value and a read-only container label', () => {

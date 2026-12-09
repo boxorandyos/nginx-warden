@@ -40,7 +40,18 @@ const STRICT_BOOL = new Set<HostFlagKey>([
   'SMTP_SECURE',
 ]);
 
-const GIT_NAME = /^[A-Za-z0-9_.-]{1,128}$/;
+const GIT_REMOTE = /^[A-Za-z0-9_.-]{1,128}$/;
+const GIT_BRANCH_PART = /^[A-Za-z0-9_.-]+$/;
+
+/** Remote names stay a single token. Branch names may contain slashes. */
+export function isGitRemoteName(value: string): boolean {
+  return GIT_REMOTE.test(value);
+}
+
+export function isGitBranchName(value: string): boolean {
+  if (value.length < 1 || value.length > 128) return false;
+  return value.split('/').every((part) => GIT_BRANCH_PART.test(part) && part !== '.' && part !== '..');
+}
 
 const bootSnapshot: Partial<Record<HostFlagKey, string | undefined>> = {};
 let bootCaptured = false;
@@ -59,10 +70,66 @@ export function canonicalHostFlagValue(key: HostFlagKey, value: string): string 
     if (value === 'true' || value === 'false') return value;
     throw new Error(`${key} must be true or false`);
   }
-  if (!GIT_NAME.test(value)) {
+  if (key === 'UPDATE_GIT_BRANCH') {
+    if (!isGitBranchName(value)) {
+      throw new Error(`${key} must be a branch name using letters, numbers, dot, underscore, hyphen, or slash`);
+    }
+    return value;
+  }
+  if (!isGitRemoteName(value)) {
     throw new Error(`${key} must be a git name using letters, numbers, dot, underscore, or hyphen`);
   }
   return value;
+}
+
+function inheritedLoose(boot: string | undefined): '1' | '0' {
+  return boot === '1' || boot === 'true' ? '1' : '0';
+}
+
+function inheritedStrict(boot: string | undefined): 'true' | 'false' {
+  return boot === 'true' ? 'true' : 'false';
+}
+
+function inheritedHostMode(boot: string | undefined): 'allow' | 'plan' | 'follow' {
+  if (boot === '1' || boot === 'true') return 'allow';
+  if (boot === '0' || boot === 'false') return 'plan';
+  return 'follow';
+}
+
+/**
+ * Drop submitted values that match the process environment captured at startup.
+ * Those stay unset in hostFlagOverrides so a later environment change still applies.
+ * A null WARDEN_ALLOW_HOST_UPDATE is kept only when it forces the variable off a set boot value.
+ */
+export function explicitHostFlagOverrides(
+  submitted: HostFlagOverrides,
+  boot: Partial<Record<HostFlagKey, string | undefined>> = {},
+): HostFlagOverrides {
+  const out: HostFlagOverrides = {};
+  for (const key of HOST_FLAG_KEYS) {
+    if (!(key in submitted) || submitted[key] === undefined) continue;
+    const value = submitted[key];
+    if (key === 'WARDEN_ALLOW_HOST_UPDATE') {
+      const mode = value === '1' ? 'allow' : value === '0' ? 'plan' : 'follow';
+      if (mode === inheritedHostMode(boot[key])) continue;
+      out[key] = value ?? null;
+      continue;
+    }
+    if (value == null) continue;
+    if (LOOSE_BOOL.has(key)) {
+      if (value === inheritedLoose(boot[key])) continue;
+      out[key] = value;
+      continue;
+    }
+    if (STRICT_BOOL.has(key)) {
+      if (value === inheritedStrict(boot[key])) continue;
+      out[key] = value;
+      continue;
+    }
+    if (value === (boot[key] ?? '').trim()) continue;
+    out[key] = value;
+  }
+  return out;
 }
 
 function blank(value: unknown): boolean {

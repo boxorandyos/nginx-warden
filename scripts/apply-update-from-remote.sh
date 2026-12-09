@@ -31,7 +31,19 @@ if [[ ! -d "$ROOT/.git" ]]; then
   exec bash "$ROOT/scripts/update.sh"
 fi
 
-if ! [[ "$REMOTE" =~ ^[a-zA-Z0-9_.-]+$ ]] || ! [[ "$BRANCH" =~ ^[a-zA-Z0-9_.-]+$ ]]; then
+valid_git_remote() {
+  [[ "$1" =~ ^[A-Za-z0-9_.-]{1,128}$ ]]
+}
+valid_git_branch() {
+  local name="$1" part
+  [[ ${#name} -ge 1 && ${#name} -le 128 ]] || return 1
+  [[ "$name" =~ ^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*$ ]] || return 1
+  local IFS=/
+  for part in $name; do
+    [[ "$part" == "." || "$part" == ".." ]] && return 1
+  done
+}
+if ! valid_git_remote "$REMOTE" || ! valid_git_branch "$BRANCH"; then
   echo "[apply-update-from-remote] ERROR: invalid UPDATE_GIT_REMOTE or UPDATE_GIT_BRANCH" >>"$LOG_FILE"
   exit 1
 fi
