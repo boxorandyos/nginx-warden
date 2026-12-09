@@ -100,7 +100,7 @@ if command -v nginx >/dev/null 2>&1; then
     hits=()
     while IFS= read -r hit; do
       [[ -n "$hit" ]] && hits+=("$hit")
-    done < <(grep -RIl -- "$cert_path" "${search_dirs[@]}" 2>/dev/null || true)
+    done < <(grep -RIlF -- "$cert_path" "${search_dirs[@]}" 2>/dev/null || true)
 
     if [[ ${#hits[@]} -eq 0 ]]; then
       echo "${LOG_PREFIX} No loaded config contained ${cert_path}"

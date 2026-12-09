@@ -12,6 +12,13 @@ export interface RuleSyntaxResult {
   error?: string;
 }
 
+/** True when this SecRule's action list ends the rule with `chain`. */
+function ruleActionsContinueChain(line: string): boolean {
+  const quoted = line.match(/"([^"]*)"\s*$/);
+  const actions = quoted ? quoted[1] : line;
+  return /(?:^|,)\s*chain\s*(?:,|$)/.test(actions);
+}
+
 function countUnescapedQuotes(line: string): number {
   let count = 0;
   for (let i = 0; i < line.length; i++) {
@@ -62,6 +69,7 @@ export function validateCustomRuleSyntax(content: string | null | undefined): Ru
     return { valid: false, error: 'Rule content has no directives' };
   }
 
+  let chained = false;
   for (const line of lines) {
     if (/^(Include|include)\b/.test(line)) {
       return {
@@ -75,8 +83,12 @@ export function validateCustomRuleSyntax(content: string | null | undefined): Ru
         error: `Unrecognized directive: ${line.slice(0, 80)}`,
       };
     }
+    const name = line.split(/\s/, 1)[0];
+    // Only SecRule and SecAction carry an id. SecRuleRemoveById and the other
+    // SecRule* directives do not. A later SecRule in a chain omits id.
     if (
-      (line.startsWith('SecRule') || line.startsWith('SecAction')) &&
+      (name === 'SecRule' || name === 'SecAction') &&
+      !chained &&
       !/\bid\s*:\s*\d+/.test(line)
     ) {
       return { valid: false, error: 'SecRule and SecAction must include a numeric id:' };
@@ -84,6 +96,7 @@ export function validateCustomRuleSyntax(content: string | null | undefined): Ru
     if (countUnescapedQuotes(line) % 2 !== 0) {
       return { valid: false, error: 'Unbalanced double quotes' };
     }
+    chained = name === 'SecRule' && ruleActionsContinueChain(line);
   }
 
   return { valid: true };

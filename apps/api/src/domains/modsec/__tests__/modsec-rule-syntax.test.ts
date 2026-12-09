@@ -25,6 +25,21 @@ describe('modsec-rule-syntax', () => {
     expect(result.error).toMatch(/id:/);
   });
 
+  it('does not require id on SecRuleRemoveById and other SecRule* directives', () => {
+    expect(validateCustomRuleSyntax('SecRuleRemoveById 942100')).toEqual({ valid: true });
+    expect(
+      validateCustomRuleSyntax('SecRuleUpdateTargetById 942100 "!ARGS:password"')
+    ).toEqual({ valid: true });
+  });
+
+  it('allows a chained SecRule to omit id', () => {
+    const body = [
+      'SecRule ARGS "@rx foo" "id:1001,phase:2,pass,chain"',
+      'SecRule ARGS "@rx bar"',
+    ].join('\n');
+    expect(validateCustomRuleSyntax(body)).toEqual({ valid: true });
+  });
+
   it('rejects Include and unbalanced quotes', () => {
     expect(validateCustomRuleSyntax('Include /tmp/evil.conf').valid).toBe(false);
     expect(
