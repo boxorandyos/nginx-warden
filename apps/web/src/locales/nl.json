@@ -239,6 +239,7 @@
   "configuration.systemUpdate.logEmpty": "Nog geen updatelogbestand op deze host.",
   "configuration.systemUpdate.logFileEmpty": "Het logbestand bestaat, maar is leeg.",
   "configuration.systemUpdate.toast.success": "Systeemupdate voltooid.",
+  "configuration.systemUpdate.toast.planned": "De systeemupdate is niet uitgevoerd. Hij is alleen gepland tot WARDEN_ALLOW_HOST_UPDATE=1.",
   "configuration.systemUpdate.toast.scheduled": "Update op de achtergrond gestart. Zie het serverlog voor de voortgang.",
   "configuration.runtime.title": "Runtimeversies",
   "configuration.runtime.description": "Nieuwe installaties gebruiken de nieuwste langetermijnlijn die deze release kan draaien. Deze knoppen starten die verplaatsing op deze server. PostgreSQL wordt naast de actieve database gekopieerd. De API blijft het origineel gebruiken totdat u DATABASE_URL wijzigt.",

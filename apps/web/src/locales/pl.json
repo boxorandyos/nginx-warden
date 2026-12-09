@@ -239,6 +239,7 @@
   "configuration.systemUpdate.logEmpty": "Na tym hoście nie ma jeszcze pliku dziennika aktualizacji.",
   "configuration.systemUpdate.logFileEmpty": "Plik dziennika istnieje, ale jest pusty.",
   "configuration.systemUpdate.toast.success": "Aktualizacja systemu zakończona.",
+  "configuration.systemUpdate.toast.planned": "Aktualizacja systemu nie została uruchomiona. Pozostaje tylko zaplanowana, dopóki nie ustawiono WARDEN_ALLOW_HOST_UPDATE=1.",
   "configuration.systemUpdate.toast.scheduled": "Aktualizacja uruchomiona w tle. Sprawdź dziennik serwera, aby śledzić postęp.",
   "configuration.runtime.title": "Wersje środowiska uruchomieniowego",
   "configuration.runtime.description": "Nowe instalacje używają najnowszej linii długoterminowej, na której może działać to wydanie. Te przyciski rozpoczynają to przeniesienie na tym serwerze. PostgreSQL jest kopiowany obok działającej bazy. API nadal używa oryginału, dopóki nie zmienisz DATABASE_URL.",

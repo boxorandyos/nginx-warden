@@ -239,6 +239,7 @@
   "configuration.systemUpdate.logEmpty": "Bu ana bilgisayarda henüz güncelleme günlük dosyası yok.",
   "configuration.systemUpdate.logFileEmpty": "Günlük dosyası var ama boş.",
   "configuration.systemUpdate.toast.success": "Sistem güncellemesi tamamlandı.",
+  "configuration.systemUpdate.toast.planned": "Sistem güncellemesi çalıştırılmadı. WARDEN_ALLOW_HOST_UPDATE=1 olana kadar yalnızca planlıdır.",
   "configuration.systemUpdate.toast.scheduled": "Güncelleme arka planda başladı. İlerleme için sunucu günlüğüne bakın.",
   "configuration.runtime.title": "Çalışma zamanı sürümleri",
   "configuration.runtime.description": "Yeni kurulumlar, bu sürümün çalıştırabildiği en yeni uzun süreli hattı kullanır. Bu düğmeler o taşımayı bu sunucuda başlatır. PostgreSQL, çalışan veritabanının yanına kopyalanır. DATABASE_URL değişene kadar API özgün olanı kullanmaya devam eder.",

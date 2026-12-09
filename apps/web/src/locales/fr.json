@@ -239,6 +239,7 @@
   "configuration.systemUpdate.logEmpty": "Aucun fichier journal de mise à jour sur cet hôte pour l’instant.",
   "configuration.systemUpdate.logFileEmpty": "Le fichier journal existe mais il est vide.",
   "configuration.systemUpdate.toast.success": "Mise à jour système terminée.",
+  "configuration.systemUpdate.toast.planned": "La mise à jour système n’a pas été exécutée. Elle reste seulement planifiée jusqu’à WARDEN_ALLOW_HOST_UPDATE=1.",
   "configuration.systemUpdate.toast.scheduled": "Mise à jour démarrée en arrière-plan. Consultez le journal du serveur pour la progression.",
   "configuration.runtime.title": "Versions d’exécution",
   "configuration.runtime.description": "Les nouvelles installations utilisent la ligne long terme la plus récente que cette version peut exécuter. Ces boutons lancent ce déplacement sur ce serveur. PostgreSQL est copié à côté de la base active. L’API continue d’utiliser l’originale tant que vous ne changez pas DATABASE_URL.",

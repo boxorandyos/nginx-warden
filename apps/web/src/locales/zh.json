@@ -239,6 +239,7 @@
   "configuration.systemUpdate.logEmpty": "此主机上还没有更新日志文件。",
   "configuration.systemUpdate.logFileEmpty": "日志文件存在，但是空的。",
   "configuration.systemUpdate.toast.success": "系统更新已完成。",
+  "configuration.systemUpdate.toast.planned": "系统更新未运行。在设置 WARDEN_ALLOW_HOST_UPDATE=1 之前仅处于计划状态。",
   "configuration.systemUpdate.toast.scheduled": "更新已在后台开始。请查看服务器日志了解进度。",
   "configuration.runtime.title": "运行时版本",
   "configuration.runtime.description": "新安装使用本版本可以运行的最新长期支持线。这些按钮会在此服务器上启动该迁移。PostgreSQL 会复制到正在运行的数据库旁边。在你更改 DATABASE_URL 之前，API 继续使用原来的数据库。",

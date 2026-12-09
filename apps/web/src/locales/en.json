@@ -239,6 +239,7 @@
   "configuration.systemUpdate.logEmpty": "No update log file on this host yet.",
   "configuration.systemUpdate.logFileEmpty": "Log file exists but is empty.",
   "configuration.systemUpdate.toast.success": "System update completed.",
+  "configuration.systemUpdate.toast.planned": "System update was not run. It is only planned until WARDEN_ALLOW_HOST_UPDATE=1.",
   "configuration.systemUpdate.toast.scheduled": "Update started in the background. Check the server log for progress.",
   "configuration.runtime.title": "Runtime versions",
   "configuration.runtime.description": "New installs use the newest long-term line this release can run. These buttons start that move on this server. PostgreSQL is copied beside the live database. The API keeps using the original until you change DATABASE_URL.",

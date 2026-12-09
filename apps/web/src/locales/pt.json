@@ -239,6 +239,7 @@
   "configuration.systemUpdate.logEmpty": "Ainda não há ficheiro de registo de atualização neste anfitrião.",
   "configuration.systemUpdate.logFileEmpty": "O ficheiro de registo existe, mas está vazio.",
   "configuration.systemUpdate.toast.success": "Atualização do sistema concluída.",
+  "configuration.systemUpdate.toast.planned": "A atualização do sistema não foi executada. Fica apenas planeada até WARDEN_ALLOW_HOST_UPDATE=1.",
   "configuration.systemUpdate.toast.scheduled": "Atualização iniciada em segundo plano. Consulte o registo do servidor para o progresso.",
   "configuration.runtime.title": "Versões de execução",
   "configuration.runtime.description": "As novas instalações usam a linha de longo prazo mais recente que esta versão pode executar. Estes botões iniciam essa mudança neste servidor. O PostgreSQL é copiado ao lado da base de dados ativa. A API continua a usar a original até alterar DATABASE_URL.",

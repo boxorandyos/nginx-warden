@@ -239,6 +239,7 @@
   "configuration.systemUpdate.logEmpty": "Nessun file di registro aggiornamenti su questo host finora.",
   "configuration.systemUpdate.logFileEmpty": "Il file di registro esiste ma è vuoto.",
   "configuration.systemUpdate.toast.success": "Aggiornamento di sistema completato.",
+  "configuration.systemUpdate.toast.planned": "L’aggiornamento di sistema non è stato eseguito. Resta solo pianificato fino a WARDEN_ALLOW_HOST_UPDATE=1.",
   "configuration.systemUpdate.toast.scheduled": "Aggiornamento avviato in background. Controlla il registro del server per l’avanzamento.",
   "configuration.runtime.title": "Versioni di runtime",
   "configuration.runtime.description": "Le nuove installazioni usano la linea a lungo termine più recente che questa versione può eseguire. Questi pulsanti avviano lo spostamento su questo server. PostgreSQL viene copiato accanto al database attivo. L’API continua a usare l’originale finché non si modifica DATABASE_URL.",
