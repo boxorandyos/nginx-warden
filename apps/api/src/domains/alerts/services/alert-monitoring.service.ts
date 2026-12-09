@@ -4,9 +4,7 @@
  */
 
 import os from 'os';
-import fs from 'fs';
-import path from 'path';
-import { exec } from 'child_process';
+import { exec, execFile } from 'child_process';
 import { promisify } from 'util';
 import logger from '../../../utils/logger';
 import prisma from '../../../config/database';
@@ -18,8 +16,12 @@ import {
   SSLCertificateInfo,
   ConditionEvaluation
 } from '../alerts.types';
+import { classifyHttpStatus, mapPool, upstreamProbeTarget } from '../upstream-probe';
 
 const execAsync = promisify(exec);
+const execFileAsync = promisify(execFile);
+
+let cycleInFlight = false;
 
 // Store last alert time to prevent spam
 const lastAlertTime: Map<string, number> = new Map();
@@ -67,41 +69,72 @@ async function getSystemMetrics(): Promise<SystemMetrics> {
 }
 
 /**
- * Check upstream health
+ * Check upstream health.
+ * HTTP(S) upstreams are probed with their own scheme. Anything else is skipped
+ * so a failed http:// curl cannot mark it down.
  */
 async function checkUpstreamHealth(): Promise<UpstreamStatus[]> {
   const statuses: UpstreamStatus[] = [];
 
   try {
-    // Get all domains with upstreams
     const domains = await prisma.domain.findMany({
       include: {
         upstreams: true
       }
     });
 
+    const jobs: Array<{ name: string; upstream: { host: string; port: number; protocol: string | null; sslVerify: boolean } }> = [];
     for (const domain of domains) {
-      if (domain.upstreams && domain.upstreams.length > 0) {
-        for (const upstream of domain.upstreams) {
-          try {
-            const url = `http://${upstream.host}:${upstream.port}`;
-            const { stdout } = await execAsync(`curl -s -o /dev/null -w "%{http_code}" --max-time 5 ${url}`, {
-              timeout: 6000
-            });
-            const httpCode = parseInt(stdout.trim());
+      for (const upstream of domain.upstreams || []) {
+        jobs.push({
+          name: `${domain.name} -> ${upstream.host}:${upstream.port}`,
+          upstream,
+        });
+      }
+    }
 
-            statuses.push({
-              name: `${domain.name} -> ${upstream.host}:${upstream.port}`,
-              status: (httpCode >= 200 && httpCode < 500) ? 'up' : 'down'
-            });
-          } catch (error) {
-            statuses.push({
-              name: `${domain.name} -> ${upstream.host}:${upstream.port}`,
-              status: 'down'
-            });
-          }
+    const probed = await mapPool(jobs, 4, async (job) => {
+      const target = upstreamProbeTarget(job.upstream);
+      if (!target) {
+        logger.debug(`Skipping non-HTTP upstream ${job.name} (${job.upstream.protocol || 'unset'})`);
+        return null;
+      }
+
+      const args = [
+        '-sS',
+        '-o',
+        '/dev/null',
+        '-w',
+        '%{http_code}',
+        '--max-time',
+        '5',
+        '--connect-timeout',
+        '3',
+      ];
+      if (target.protocol === 'https' && job.upstream.sslVerify === false) {
+        args.push('-k');
+      }
+      args.push(target.url);
+
+      let verdict: 'up' | 'down' | 'unknown' = 'unknown';
+      try {
+        const { stdout } = await execFileAsync('curl', args, { timeout: 6000 });
+        verdict = classifyHttpStatus(stdout);
+      } catch (error: any) {
+        verdict = classifyHttpStatus(error?.stdout);
+        if (verdict === 'unknown') {
+          // curl wrote no status (binary missing, killed). Do not invent a down.
+          logger.debug(`Upstream probe inconclusive for ${job.name}: ${error?.message || error}`);
+          return null;
         }
       }
+
+      if (verdict === 'unknown') return null;
+      return { name: job.name, status: verdict } as UpstreamStatus;
+    });
+
+    for (const status of probed) {
+      if (status) statuses.push(status);
     }
   } catch (error) {
     logger.error('Failed to check upstream health:', error);
@@ -281,28 +314,8 @@ function updateCheckTime(ruleId: string): void {
   lastCheckTime.set(ruleId, Date.now());
 }
 
-/**
- * Run alert monitoring cycle
- */
-export async function runAlertMonitoring(): Promise<void> {
+async function runAlertMonitoringCycle(): Promise<void> {
   try {
-    logger.info('🔍 Running alert monitoring cycle...');
-
-    // Get system metrics
-    const metrics = await getSystemMetrics();
-    logger.info(`📊 System Metrics - CPU: ${metrics.cpu}%, Memory: ${metrics.memory}%, Disk: ${metrics.disk}%`);
-
-    // Check upstream health
-    const upstreams = await checkUpstreamHealth();
-    const downCount = upstreams.filter(u => u.status === 'down').length;
-    logger.info(`🌐 Upstreams - Total: ${upstreams.length}, Down: ${downCount}`);
-
-    // Check SSL certificates
-    const sslCerts = await checkSSLCertificates();
-    const expiringCount = sslCerts.filter(c => c.daysRemaining < 30).length;
-    logger.info(`🔒 SSL Certificates - Total: ${sslCerts.length}, Expiring soon: ${expiringCount}`);
-
-    // Get all enabled alert rules
     const rules = await prisma.alertRule.findMany({
       where: {
         enabled: true
@@ -316,7 +329,23 @@ export async function runAlertMonitoring(): Promise<void> {
       }
     });
 
-    logger.info(`📋 Checking ${rules.length} enabled alert rules...`);
+    if (rules.length === 0) {
+      logger.debug('Alert monitoring skipped (no enabled rules)');
+      return;
+    }
+
+    logger.debug(`Checking ${rules.length} enabled alert rule(s)`);
+
+    const metrics = await getSystemMetrics();
+    logger.debug(`System metrics CPU ${metrics.cpu}% memory ${metrics.memory}% disk ${metrics.disk}%`);
+
+    const upstreams = await checkUpstreamHealth();
+    const downCount = upstreams.filter(u => u.status === 'down').length;
+    logger.debug(`Upstreams total ${upstreams.length} down ${downCount}`);
+
+    const sslCerts = await checkSSLCertificates();
+    const expiringCount = sslCerts.filter(c => c.daysRemaining < 30).length;
+    logger.debug(`SSL certificates total ${sslCerts.length} expiring soon ${expiringCount}`);
 
     // Evaluate each rule
     for (const rule of rules) {
@@ -381,9 +410,26 @@ export async function runAlertMonitoring(): Promise<void> {
       }
     }
 
-    logger.info('✅ Alert monitoring cycle completed\n');
+    logger.debug('Alert monitoring cycle completed');
   } catch (error) {
     logger.error('❌ Alert monitoring error:', error);
+  }
+}
+
+/**
+ * Run alert monitoring cycle. Overlapping ticks are skipped so a slow
+ * upstream probe cannot stack on the next 10s interval.
+ */
+export async function runAlertMonitoring(): Promise<void> {
+  if (cycleInFlight) {
+    logger.debug('Alert monitoring cycle still running; skipping overlapping tick');
+    return;
+  }
+  cycleInFlight = true;
+  try {
+    await runAlertMonitoringCycle();
+  } finally {
+    cycleInFlight = false;
   }
 }
 

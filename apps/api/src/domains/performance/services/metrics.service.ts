@@ -11,6 +11,75 @@ import logger from '../../../utils/logger';
 import prisma from '../../../config/database';
 import { NginxLogEntry, PerformanceMetrics, MetricsCollectionOptions } from '../performance.types';
 
+/** Read at most this many bytes from the end of each access log. */
+export const METRICS_TAIL_BYTES = 2 * 1024 * 1024;
+const CACHE_TTL_MS = 15_000;
+
+type CacheEntry = { expires: number; value: Promise<NginxLogEntry[]> };
+const metricsCache = new Map<string, CacheEntry>();
+const missingLogNoted = new Set<string>();
+
+export function clearMetricsCollectionCache(): void {
+  metricsCache.clear();
+  missingLogNoted.clear();
+}
+
+function nginxLogDir(): string {
+  return process.env.NGINX_LOG_DIR || '/var/log/nginx';
+}
+
+/**
+ * True when the vhost sets a real access_log path. `access_log off` and a
+ * missing vhost (location-only names) have no file by design.
+ */
+export function vhostDefinesAccessLog(configText: string | null): boolean {
+  if (configText == null) return false;
+  return configText.split('\n').some((line) => {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) return false;
+    return /^access_log\s+\S+/.test(trimmed) && !/^access_log\s+off\b/.test(trimmed);
+  });
+}
+
+async function readVhostConfig(domainName: string): Promise<string | null> {
+  const dirs = (process.env.NGINX_SITES_PATHS || '/etc/nginx/sites-enabled:/etc/nginx/sites-available')
+    .split(path.delimiter)
+    .filter(Boolean);
+  for (const dir of dirs) {
+    try {
+      return await fs.promises.readFile(path.join(dir, `${domainName}.conf`), 'utf8');
+    } catch {
+      continue;
+    }
+  }
+  return null;
+}
+
+/**
+ * Last `maxBytes` of a file as text. Does not read the rest of the file and
+ * does not keep a string per line of the whole log.
+ */
+export async function readCappedTail(filePath: string, maxBytes: number): Promise<string> {
+  const handle = await fs.promises.open(filePath, 'r');
+  try {
+    const stat = await handle.stat();
+    const length = Math.min(stat.size, maxBytes);
+    if (length <= 0) return '';
+    const start = stat.size - length;
+    const buffer = Buffer.alloc(length);
+    await handle.read(buffer, 0, length, start);
+    let text = buffer.toString('utf8');
+    if (start > 0) {
+      const newline = text.indexOf('\n');
+      if (newline < 0) return '';
+      text = text.slice(newline + 1);
+    }
+    return text;
+  } finally {
+    await handle.close();
+  }
+}
+
 /**
  * Parse a single Nginx access log line
  *
@@ -66,54 +135,55 @@ export const parseNginxLogLine = (line: string, domain: string): NginxLogEntry |
   }
 };
 
-/**
- * Collect metrics from Nginx access logs
- */
-export const collectMetricsFromLogs = async (options: MetricsCollectionOptions): Promise<NginxLogEntry[]> => {
+async function collectMetricsUncached(options: MetricsCollectionOptions): Promise<NginxLogEntry[]> {
   const { domain, minutes } = options;
 
   try {
-    const logDir = '/var/log/nginx';
-    logger.info(`[Metrics Service] Collecting metrics from log directory: ${logDir}`);
+    const logDir = nginxLogDir();
+    logger.debug(`[Metrics Service] Collecting metrics from log directory: ${logDir}`);
     const entries: NginxLogEntry[] = [];
     const cutoffTime = new Date(Date.now() - minutes * 60 * 1000);
 
-    // Get list of domains if not specified
     let domains: string[] = [];
     if (domain && domain !== 'all') {
       domains = [domain];
     } else {
       const dbDomains = await prisma.domain.findMany({ select: { name: true } });
-      domains = dbDomains.map(d => d.name);
+      domains = dbDomains.map((d) => d.name);
     }
 
-    // Read logs for each domain
     for (const domainName of domains) {
-      // Try SSL log file first, then fall back to HTTP log file
       const sslLogFile = path.join(logDir, `${domainName}_ssl_access.log`);
       const httpLogFile = path.join(logDir, `${domainName}_access.log`);
-
-      logger.info(`[Metrics Service] Checking for log files: ${sslLogFile}, ${httpLogFile}`);
 
       let logFile: string | null = null;
       if (fs.existsSync(sslLogFile)) {
         logFile = sslLogFile;
-        logger.info(`[Metrics Service] Using SSL log file: ${logFile}`);
       } else if (fs.existsSync(httpLogFile)) {
         logFile = httpLogFile;
-        logger.info(`[Metrics Service] Using HTTP log file: ${logFile}`);
       }
 
       if (!logFile) {
-        logger.warn(`[Metrics Service] Log file not found for domain: ${domainName}`);
+        const expectsFile = vhostDefinesAccessLog(await readVhostConfig(domainName));
+        if (!expectsFile) {
+          // Location-only names and `access_log off` never create this file.
+          continue;
+        }
+        if (!missingLogNoted.has(domainName)) {
+          missingLogNoted.add(domainName);
+          logger.debug(`[Metrics Service] Access log not created yet for ${domainName}`);
+        }
         continue;
       }
 
       try {
-        const logContent = fs.readFileSync(logFile, 'utf-8');
-        const lines = logContent.split('\n').filter(line => line.trim());
-
-        for (const line of lines) {
+        const tail = await readCappedTail(logFile, METRICS_TAIL_BYTES);
+        let rest = tail;
+        while (rest.length > 0) {
+          const newline = rest.indexOf('\n');
+          const line = newline === -1 ? rest : rest.slice(0, newline);
+          rest = newline === -1 ? '' : rest.slice(newline + 1);
+          if (!line.trim()) continue;
           const entry = parseNginxLogLine(line, domainName);
           if (entry && entry.timestamp >= cutoffTime) {
             entries.push(entry);
@@ -129,6 +199,23 @@ export const collectMetricsFromLogs = async (options: MetricsCollectionOptions):
     logger.error('Failed to collect metrics from logs:', error);
     return [];
   }
+}
+
+/**
+ * Collect metrics from the tail of Nginx access logs.
+ * getMetrics and getStats share one in-flight read per domain/window.
+ */
+export const collectMetricsFromLogs = async (options: MetricsCollectionOptions): Promise<NginxLogEntry[]> => {
+  const key = `${options.domain || 'all'}:${options.minutes}`;
+  const now = Date.now();
+  const hit = metricsCache.get(key);
+  if (hit && hit.expires > now) {
+    return hit.value;
+  }
+
+  const value = collectMetricsUncached(options);
+  metricsCache.set(key, { expires: now + CACHE_TTL_MS, value });
+  return value;
 };
 
 /**
