@@ -1515,7 +1515,7 @@
   "configuration.systemUpdate.toast.planned": "Das Systemupdate wurde nicht ausgeführt. Es ist nur geplant, bis WARDEN_ALLOW_HOST_UPDATE=1 gesetzt ist.",
   "configuration.systemUpdate.toast.scheduled": "Die Aktualisierung wurde im Hintergrund gestartet. Den Fortschritt sehen Sie im Serverprotokoll.",
   "configuration.runtime.title": "Laufzeitversionen",
-  "configuration.runtime.description": "Neue Installationen nutzen die neueste Langzeitlinie, mit der diese Ausgabe laufen kann. Diese Schaltflächen starten den Wechsel auf diesem Server. PostgreSQL wird neben die laufende Datenbank kopiert. Die API verwendet weiter das Original, bis Sie DATABASE_URL ändern.",
+  "configuration.runtime.description": "Neue Installationen nutzen die neueste Langzeitlinie, mit der diese Ausgabe laufen kann. Diese Schaltflächen starten den Wechsel auf diesem Server. PostgreSQL wird neben die laufende Datenbank kopiert. Wenn diese Kopie gelingt, zeigt DATABASE_URL auf die Kopie und die API startet neu. Das ursprüngliche Volume bleibt. Eine nur geplante Aktion lässt die Env-Datei und die API unverändert.",
   "configuration.runtime.node": "Node auf 22 umstellen",
   "configuration.runtime.postgres": "Postgres nach 18 kopieren",
   "configuration.runtime.confirmTitle": "Dieses Laufzeit-Upgrade starten?",

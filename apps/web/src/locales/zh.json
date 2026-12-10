@@ -242,7 +242,7 @@
   "configuration.systemUpdate.toast.planned": "系统更新未运行。在设置 WARDEN_ALLOW_HOST_UPDATE=1 之前仅处于计划状态。",
   "configuration.systemUpdate.toast.scheduled": "更新已在后台开始。请查看服务器日志了解进度。",
   "configuration.runtime.title": "运行时版本",
-  "configuration.runtime.description": "新安装使用本版本可以运行的最新长期支持线。这些按钮会在此服务器上启动该迁移。PostgreSQL 会复制到正在运行的数据库旁边。在你更改 DATABASE_URL 之前，API 继续使用原来的数据库。",
+  "configuration.runtime.description": "新安装使用本版本可以运行的最新长期支持线。这些按钮会在此服务器上启动该迁移。PostgreSQL 会复制到正在运行的数据库旁边。复制成功后，DATABASE_URL 会指向该副本并重启 API。原来的卷会保留。仅处于计划状态时，不会改 env 文件，也不会重启 API。",
   "configuration.runtime.node": "将 Node 迁移到 22",
   "configuration.runtime.postgres": "将 Postgres 复制到 18",
   "configuration.runtime.confirmTitle": "开始此次运行时升级？",

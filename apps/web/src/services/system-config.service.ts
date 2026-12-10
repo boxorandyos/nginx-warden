@@ -77,9 +77,15 @@ export const systemConfigService = {
   },
 
   runRuntimeUpgrade: async (component: 'node' | 'postgres'): Promise<
-    ApiResponse<{ component: string; executed: boolean; detail: string }>
+    ApiResponse<{
+      component: string;
+      executed: boolean;
+      detail: string;
+      databaseUrlUpdated: boolean;
+      apiRestarted: boolean;
+    }>
   > => {
-    const response = await api.post('/system-config/runtime-upgrade', { component }, { timeout: 120_000 });
+    const response = await api.post('/system-config/runtime-upgrade', { component }, { timeout: 30 * 60 * 1000 });
     return response.data;
   },
 

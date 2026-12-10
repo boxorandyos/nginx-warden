@@ -242,7 +242,7 @@
   "configuration.systemUpdate.toast.planned": "Systemuppdateringen kördes inte. Den är bara planerad tills WARDEN_ALLOW_HOST_UPDATE=1.",
   "configuration.systemUpdate.toast.scheduled": "Uppdateringen har startat i bakgrunden. Se serverloggen för förloppet.",
   "configuration.runtime.title": "Versioner av körningsmiljö",
-  "configuration.runtime.description": "Nya installationer använder den senaste långsiktiga linjen som den här versionen kan köra. Dessa knappar startar flytten på den här servern. PostgreSQL kopieras bredvid den aktiva databasen. API fortsätter använda originalet tills du ändrar DATABASE_URL.",
+  "configuration.runtime.description": "Nya installationer använder den senaste långsiktiga linjen som den här versionen kan köra. Dessa knappar startar flytten på den här servern. PostgreSQL kopieras bredvid den aktiva databasen. När kopian lyckas pekar DATABASE_URL på kopian och API startar om. Den ursprungliga volymen finns kvar. En åtgärd som bara är planerad lämnar env-filen och API oförändrade.",
   "configuration.runtime.node": "Flytta Node till 22",
   "configuration.runtime.postgres": "Kopiera Postgres till 18",
   "configuration.runtime.confirmTitle": "Starta den här uppgraderingen av körningsmiljön?",

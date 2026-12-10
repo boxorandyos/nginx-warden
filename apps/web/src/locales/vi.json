@@ -242,7 +242,7 @@
   "configuration.systemUpdate.toast.planned": "Bản cập nhật hệ thống không được chạy. Nó chỉ nằm trong kế hoạch cho đến khi WARDEN_ALLOW_HOST_UPDATE=1.",
   "configuration.systemUpdate.toast.scheduled": "Cập nhật đã bắt đầu ở nền. Xem nhật ký máy chủ để theo dõi.",
   "configuration.runtime.title": "Phiên bản runtime",
-  "configuration.runtime.description": "Bản cài mới dùng dòng hỗ trợ dài hạn mới nhất mà bản phát hành này chạy được. Các nút này bắt đầu bước chuyển đó trên máy chủ này. PostgreSQL được sao chép cạnh cơ sở dữ liệu đang chạy. API tiếp tục dùng bản gốc cho đến khi bạn đổi DATABASE_URL.",
+  "configuration.runtime.description": "Bản cài mới dùng dòng hỗ trợ dài hạn mới nhất mà bản phát hành này chạy được. Các nút này bắt đầu bước chuyển đó trên máy chủ này. PostgreSQL được sao chép cạnh cơ sở dữ liệu đang chạy. Khi bản sao thành công, DATABASE_URL trỏ tới bản sao và API khởi động lại. Volume gốc được giữ. Một thao tác chỉ ở trạng thái kế hoạch không đổi tệp env và API.",
   "configuration.runtime.node": "Chuyển Node sang 22",
   "configuration.runtime.postgres": "Sao chép Postgres sang 18",
   "configuration.runtime.confirmTitle": "Bắt đầu nâng cấp runtime này?",

@@ -123,11 +123,14 @@ if ! docker exec -u postgres "${NEW}" pg_restore --no-owner --exit-on-error -U "
 fi
 docker exec -u postgres "${NEW}" rm -f /tmp/nginx-warden-upgrade.dump
 
-echo "Restored into ${NEW}. ${OLD} is still the database the API uses."
+echo "Restored into ${NEW}. ${OLD} is still running and its volume was kept."
+echo "This script does not edit apps/api/.env and does not delete either volume."
+echo "When Fleet → Maintenance runs this and the copy succeeds, it points DATABASE_URL at port ${PORT} and restarts the API, if host updates are allowed."
+echo "A planned host update does not change the env file or restart the API."
 echo "Check the copy: docker exec -u postgres ${NEW} psql -U ${db_user} -d ${db_name} -c '\\dt'"
-echo "When you are ready to switch, stop the API and point apps/api/.env DATABASE_URL at port ${PORT}."
+echo "A manual run also leaves apps/api/.env unchanged. To switch by hand, set DATABASE_URL to port ${PORT} and restart the API."
 echo "The user, password, and database name match ${OLD}. The password is the one from the first deploy (/root/.nginx-warden-credentials) or POSTGRES_PASSWORD on that container."
-echo "  postgresql://${db_user}:<password>@localhost:${PORT}/${db_name}?schema=public"
-echo "Then restart the API. Roll back by pointing DATABASE_URL at the original port again."
+echo "  postgresql://${db_user}:<password>@127.0.0.1:${PORT}/${db_name}?schema=public"
+echo "Roll back by pointing DATABASE_URL at the original port and restarting the API."
 echo "Do not re-run scripts/deploy.sh after this. That script deletes the volume nginx-warden-postgres-data."
 echo "Dump kept at ${dump}"
