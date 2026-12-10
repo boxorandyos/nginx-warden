@@ -1,6 +1,10 @@
+import { HOST_UPDATE_HINT } from './maintenance';
 import { POSTGRES_COPY_PORT } from './postgres-handoff';
 
 export type RuntimeComponent = 'node' | 'postgres';
+
+/** NodeSource installs this path. The API process keeps the major it started with. */
+export const NODE_BINARY_PATH = '/usr/bin/node';
 
 export interface RuntimeTarget {
   script: string;
@@ -54,6 +58,71 @@ export function describeRuntimes(nodeVersion: string): RuntimeRow[] {
       canRun: false,
     },
   ];
+}
+
+/** Majors Move Node installs. Prisma 5 in this API runs on these and not on Node 24 or 26. */
+export function supportedNodeMajors(): number[] {
+  return runtimeTargets.node.args.map((arg) => Number(arg)).filter((major) => Number.isInteger(major));
+}
+
+export interface NodeReloadStatus {
+  /** True when the on-disk major is one this API can run and the process is on another major. */
+  reload: boolean;
+  processVersion: string;
+  diskVersion: string | null;
+  /** Major that Move Node installs. */
+  targetMajor: number;
+  /** True once the binary on disk is already that major. */
+  targetOnDisk: boolean;
+}
+
+export function nodeMajor(version: string | null | undefined): number | null {
+  if (!version) return null;
+  const match = /^v?(\d+)/.exec(version.trim());
+  if (!match) return null;
+  const major = Number(match[1]);
+  return Number.isInteger(major) ? major : null;
+}
+
+/** Why a reload must not start. `unsupported` is the only cannot-run case. */
+export type NodeReloadSkip = 'unsupported' | 'current' | 'unreadable';
+
+export function nodeReloadSkip(processVersion: string, diskVersion: string | null | undefined): NodeReloadSkip | null {
+  const disk = nodeMajor(diskVersion);
+  if (disk === null) return 'unreadable';
+  if (!supportedNodeMajors().includes(disk)) return 'unsupported';
+  const running = nodeMajor(processVersion);
+  if (running === null) return 'unreadable';
+  if (running === disk) return 'current';
+  return null;
+}
+
+export function nodeReloadNeeded(processVersion: string, diskVersion: string | null | undefined): boolean {
+  return nodeReloadSkip(processVersion, diskVersion) === null;
+}
+
+export function describeNodeReload(
+  processVersion: string,
+  diskVersion: string | null,
+  targetMajor = Number(runtimeTargets.node.args[0]),
+): NodeReloadStatus {
+  const disk = nodeMajor(diskVersion);
+  return {
+    reload: nodeReloadNeeded(processVersion, diskVersion),
+    processVersion,
+    diskVersion,
+    targetMajor,
+    targetOnDisk: disk !== null && disk === targetMajor,
+  };
+}
+
+/** Rebuild and restart on the Node binary already on disk. Does not pull git. */
+export function planNodeReload(allow: boolean): { executed: boolean; detail: string } {
+  const command = 'scripts/update.sh';
+  if (!allow) {
+    return { executed: false, detail: `${command} (${HOST_UPDATE_HINT})` };
+  }
+  return { executed: true, detail: `scheduled: ${command}` };
 }
 
 export function planRuntime(component: string, allow: boolean): { component: RuntimeComponent; executed: boolean; detail: string } {
