@@ -137,7 +137,13 @@ export async function scheduleRuntimeUpgrade(
 
   const copy = await ops.runPostgresCopy(script, spec.args, root, spec.confirm);
   if (copy.code !== 0) {
-    throw new Error(copyFailureDetail(copy.stderr));
+    let envText: string | null = null;
+    try {
+      envText = ops.readEnv(envPathFor(root));
+    } catch {
+      envText = null;
+    }
+    throw new Error(copyFailureDetail(copy.stderr, envText));
   }
 
   const envPath = envPathFor(root);

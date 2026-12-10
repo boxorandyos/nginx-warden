@@ -49,11 +49,23 @@ describe('postgres handoff', () => {
   });
 
   it('redacts a connection string in a failed copy message', () => {
-    const detail = copyFailureDetail(`Container already exists.\npostgresql://user:${SECRET}@localhost:5432/db`);
+    const stillOriginal = `DATABASE_URL="postgresql://user:${SECRET}@localhost:5432/nginx_warden_db"\nJWT_ACCESS_SECRET=access-secret\n`;
+    const detail = copyFailureDetail(`Container already exists.\npostgresql://user:${SECRET}@localhost:5432/db`, stillOriginal);
     expect(detail).toContain('original volume was kept');
     expect(detail).toContain('DATABASE_URL was not changed');
     expect(detail).not.toContain(SECRET);
     expect(detail).toContain('postgresql://…');
+  });
+
+  it('does not claim the env file is unchanged when it already points at the copy', () => {
+    const already = `DATABASE_URL="postgresql://user:${SECRET}@localhost:${POSTGRES_COPY_PORT}/nginx_warden_db"\nSESSION_SECRET=session-secret\n`;
+    const detail = copyFailureDetail('Container nginx-warden-postgres-18 already exists.', already);
+    expect(detail).toContain(`already uses port ${POSTGRES_COPY_PORT}`);
+    expect(detail).toContain('did not edit it');
+    expect(detail).toContain('did not restart the API');
+    expect(detail).not.toContain('was not changed');
+    expect(detail).not.toContain(SECRET);
+    expect(copyFailureDetail('pg_restore failed.')).not.toContain('was not changed');
   });
 
   it('schedules the API restart outside this process', () => {

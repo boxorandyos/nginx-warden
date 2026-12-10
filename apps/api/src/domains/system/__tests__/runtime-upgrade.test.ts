@@ -112,6 +112,26 @@ describe('scheduleRuntimeUpgrade postgres handoff', () => {
     expect(io.written).toBeNull();
   });
 
+  it('does not claim the env is unchanged when a later copy fails after a handoff', async () => {
+    allow('1', '1');
+    const handedOff = ENV.replace(':5432/', `:${POSTGRES_COPY_PORT}/`);
+    const io = ops({
+      readEnv: () => handedOff,
+      runPostgresCopy: async () => ({ code: 1, stderr: 'Container nginx-warden-postgres-18 already exists.' }),
+    });
+    let message = '';
+    try {
+      await scheduleRuntimeUpgrade('postgres', io);
+    } catch (error) {
+      message = error instanceof Error ? error.message : '';
+    }
+    expect(message).toContain(`already uses port ${POSTGRES_COPY_PORT}`);
+    expect(message).toContain('did not edit it');
+    expect(message).not.toContain('was not changed');
+    expect(message).not.toContain('s3cret');
+    expect(io.written).toBeNull();
+  });
+
   it('does not restart when DATABASE_URL cannot be rewritten', async () => {
     allow('1', '1');
     const io = ops({ readEnv: () => 'JWT_ACCESS_SECRET=access-secret\n' });
