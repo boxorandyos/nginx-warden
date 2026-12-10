@@ -64,6 +64,15 @@ export function serviceCommand(action: 'start' | 'stop' | 'restart', unit: strin
   return `systemctl ${action} ${unit}`;
 }
 
+export function powerCommand(action: 'reboot' | 'poweroff'): string {
+  return `systemctl ${action}`;
+}
+
+/** Matches planPower when the host-update gate is closed. */
+export function plannedPowerCommand(action: 'reboot' | 'poweroff'): string {
+  return `planned: systemctl ${action} (set WARDEN_ALLOW_HOST_UPDATE=1 to run it)`;
+}
+
 function isIpv4(addr: string): boolean {
   const parts = addr.split('.');
   if (parts.length !== 4) return false;
@@ -101,7 +110,9 @@ export function isPowerControl(unit: string): boolean {
   return /^(reboot|shutdown|poweroff|halt)/.test(base);
 }
 
-export function hostCommandsWillRun(effective: Record<string, string | null> | undefined): boolean | null {
+export function hostCommandsWillRun(
+  effective: Record<string, string | null | undefined> | null | undefined,
+): boolean | null {
   if (!effective) return null;
   const host = effective.WARDEN_ALLOW_HOST_UPDATE;
   const product = effective.ENABLE_WEB_SYSTEM_UPDATE;

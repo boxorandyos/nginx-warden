@@ -19,9 +19,14 @@ import {
   planHold,
   planInterface,
   planPackageAction,
+  parseOsReleasePrettyName,
+  parseSystemctlShow,
   planPartition,
+  planPower,
   planRoute,
   planService,
+  rootFilesystemBytes,
+  withServiceDetails,
   scheduledUpgradeResult,
   upgradeFailureMarker,
   upgradeLogFinished,
@@ -56,7 +61,14 @@ describe('host panel planners', () => {
     await expectPlanned(planRoute('add', 'default', '10.1.0.1', 'eth0', ifaces, allow));
     await expectPlanned(planPartition('/dev/sda', '1', allow));
     await expectPlanned(planService('restart', 'nginx.service', allow));
+    await expectPlanned(planPower('reboot', allow));
+    await expectPlanned(planPower('poweroff', allow));
     await expectPlanned(planFullUpgrade(allow));
+    expect(planPower('reboot', allow).command).toBe('systemctl reboot');
+    expect(planPower('reboot', allow).argv).toEqual([['systemctl', 'reboot']]);
+    expect(planPower('poweroff', allow).command).toBe('systemctl poweroff');
+    expect(planPower('poweroff', allow).argv).toEqual([['systemctl', 'poweroff']]);
+    expect(planPower('reboot', allow).output).toBe(`planned: systemctl reboot (${HOST_UPDATE_HINT})`);
     expect(planPackageAction('install', 'curl', allow).command).toBe(
       'apt-get -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold install curl',
     );
@@ -176,7 +188,7 @@ describe('host panel planners', () => {
     expect(() => assertDiskCommandAllowed('dd if=/dev/zero of=/dev/sda')).toThrow(/wipe/);
   });
 
-  it('rejects service names outside the pattern and console stop or restart', () => {
+  it('rejects service names outside the pattern and console stop or restart', async () => {
     expect(() => planService('restart', 'nginx', true)).toThrow(/unit name/);
     expect(() => planService('start', 'foo.timer', true)).toThrow(/unit name/);
     expect(() => planService('stop', 'nginx-warden-backend.service', true)).toThrow(/refusing to stop/);
@@ -187,6 +199,54 @@ describe('host panel planners', () => {
     expect(() => planService('restart', 'poweroff.service', false)).toThrow(/reboot or shutdown/);
     expect(planService('start', 'nginx-warden-backend.service', true).executed).toBe(true);
     expect(planService('start', 'nginx-warden-backend.service', true).command).toBe('systemctl start nginx-warden-backend.service');
+    expect(() => planPower('shutdown', true)).toThrow(/reboot or poweroff/);
+    expect(() => planPower('halt', false)).toThrow(/reboot or poweroff/);
+    const open = planPower('reboot', true);
+    expect(open.executed).toBe(true);
+    expect(open.argv).toEqual([['systemctl', 'reboot']]);
+    expect(open.command).not.toMatch(/bash|sh -c/);
+    let ran: string[] | undefined;
+    const result = await applyHostPlan(open, async (argv) => {
+      ran = argv;
+      return 'ok';
+    });
+    expect(ran).toEqual(['systemctl', 'reboot']);
+    expect(result.executed).toBe(true);
+  });
+
+  it('fills service description and the time the unit became active', () => {
+    const listed = 'nginx.service loaded active running A high performance web server\n';
+    const shown = [
+      'Id=nginx.service',
+      'Description=A high performance web server and a reverse proxy server',
+      'ActiveEnterTimestamp=Wed 2026-12-09 19:10:32 UTC',
+      '',
+      'Id=cron.service',
+      'Description=Regular background program processing daemon',
+      'ActiveEnterTimestamp=',
+      '',
+    ].join('\n');
+    const units = withServiceDetails(
+      [{ unit: 'nginx.service', load: 'loaded', active: 'active', sub: 'running', description: 'A high performance web server', since: '' }],
+      parseSystemctlShow(shown),
+    );
+    expect(listed).toContain('nginx.service');
+    expect(units[0].description).toBe('A high performance web server and a reverse proxy server');
+    expect(units[0].since).toBe('Wed 2026-12-09 19:10:32 UTC');
+    const cron = parseSystemctlShow(shown).find((row) => row.unit === 'cron.service');
+    expect(cron?.since).toBe('');
+    expect(cron?.description).toContain('background');
+  });
+
+  it('reads the OS pretty name and root filesystem free bytes', () => {
+    expect(parseOsReleasePrettyName('NAME=Ubuntu\nPRETTY_NAME="Ubuntu 24.04.1 LTS"\n')).toBe('Ubuntu 24.04.1 LTS');
+    expect(parseOsReleasePrettyName('PRETTY_NAME=Debian\n')).toBe('Debian');
+    expect(parseOsReleasePrettyName('')).toBe('');
+    expect(rootFilesystemBytes({ bsize: 4096, blocks: 1000, bavail: 250 })).toEqual({
+      rootFreeBytes: 250 * 4096,
+      rootTotalBytes: 1000 * 4096,
+    });
+    expect(rootFilesystemBytes(null)).toEqual({ rootFreeBytes: null, rootTotalBytes: null });
   });
 
   it('keeps a queued full upgrade unfinished until this run marker appears', () => {

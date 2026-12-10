@@ -14,6 +14,23 @@ export const LSBLK_ARGV = ['lsblk', '-J', '-b', '-o', 'NAME,SIZE,TYPE,FSTYPE,MOU
 export const APT_UPDATE_ARGV = ['apt-get', 'update'] as const;
 export const APT_CLEAN_ARGV = ['apt-get', 'clean'] as const;
 export const APT_HOLD_LIST_ARGV = ['apt-mark', 'showhold'] as const;
+export const SYSTEMCTL_LIST_ARGV = [
+  'systemctl',
+  'list-units',
+  '--type=service',
+  '--state=running,failed',
+  '--no-pager',
+  '--plain',
+  '--no-legend',
+] as const;
+export const SYSTEMCTL_SHOW_ARGV = [
+  'systemctl',
+  'show',
+  '--type=service',
+  '--state=running,failed',
+  '--property=Id,Description,ActiveEnterTimestamp',
+  '--no-pager',
+] as const;
 
 export const FULL_UPGRADE_ARGVS = [
   ['apt-get', 'update'],
@@ -340,6 +357,14 @@ export function planService(action: unknown, unit: unknown, allow: boolean): Hos
   return planArgv([['systemctl', action, unit]], allow);
 }
 
+/** Reboot or power off this machine. Argv is systemctl plus one fixed verb. No shell. */
+export function planPower(action: unknown, allow: boolean): HostArgvPlan {
+  if (action !== 'reboot' && action !== 'poweroff') {
+    throw new Error('action must be reboot or poweroff');
+  }
+  return planArgv([['systemctl', action]], allow);
+}
+
 export interface AptPending {
   name: string;
   installed: string;
@@ -582,6 +607,7 @@ export interface ServiceRow {
   active: string;
   sub: string;
   description: string;
+  since: string;
 }
 
 export function parseSystemctlUnits(text: string): ServiceRow[] {
@@ -593,9 +619,71 @@ export function parseSystemctlUnits(text: string): ServiceRow[] {
     if (parts.length < 4) continue;
     const [unit, load, active, sub, ...desc] = parts;
     if (!unit.endsWith('.service')) continue;
-    rows.push({ unit, load, active, sub, description: desc.join(' ') });
+    rows.push({ unit, load, active, sub, description: desc.join(' '), since: '' });
   }
   return rows;
+}
+
+export interface ServiceDetail {
+  unit: string;
+  description: string;
+  since: string;
+}
+
+/** systemctl show blocks. Description and ActiveEnterTimestamp fill the service list. */
+export function parseSystemctlShow(text: string): ServiceDetail[] {
+  const rows: ServiceDetail[] = [];
+  for (const block of text.split(/\n\s*\n/)) {
+    let unit = '';
+    let description = '';
+    let since = '';
+    for (const line of block.split('\n')) {
+      const eq = line.indexOf('=');
+      if (eq <= 0) continue;
+      const key = line.slice(0, eq);
+      const value = line.slice(eq + 1).trim();
+      if (key === 'Id') unit = value;
+      else if (key === 'Description') description = value;
+      else if (key === 'ActiveEnterTimestamp') since = value;
+    }
+    if (unit.endsWith('.service')) rows.push({ unit, description, since });
+  }
+  return rows;
+}
+
+export function withServiceDetails(units: ServiceRow[], details: ServiceDetail[]): ServiceRow[] {
+  const byUnit = new Map(details.map((row) => [row.unit, row]));
+  return units.map((row) => {
+    const extra = byUnit.get(row.unit);
+    return {
+      ...row,
+      description: extra?.description || row.description,
+      since: extra?.since ?? '',
+    };
+  });
+}
+
+export function parseOsReleasePrettyName(text: string): string {
+  for (const line of text.split('\n')) {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith('PRETTY_NAME=')) continue;
+    const raw = trimmed.slice('PRETTY_NAME='.length).trim();
+    if (raw.startsWith('"') && raw.endsWith('"') && raw.length >= 2) return raw.slice(1, -1);
+    return raw;
+  }
+  return '';
+}
+
+export function rootFilesystemBytes(
+  stats: { bsize: number; blocks: number; bavail: number } | null,
+): { rootFreeBytes: number | null; rootTotalBytes: number | null } {
+  if (!stats) return { rootFreeBytes: null, rootTotalBytes: null };
+  const bsize = Number(stats.bsize);
+  if (!Number.isFinite(bsize) || bsize <= 0) return { rootFreeBytes: null, rootTotalBytes: null };
+  return {
+    rootFreeBytes: Number(stats.bavail) * bsize,
+    rootTotalBytes: Number(stats.blocks) * bsize,
+  };
 }
 
 export interface HostOverview {
@@ -605,4 +693,10 @@ export interface HostOverview {
   totalMemory: number;
   freeMemory: number;
   uptime: number;
+  hostname: string;
+  os: string;
+  kernel: string;
+  cpuModel: string;
+  rootFreeBytes: number | null;
+  rootTotalBytes: number | null;
 }

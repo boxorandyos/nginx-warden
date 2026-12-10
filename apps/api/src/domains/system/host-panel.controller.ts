@@ -7,6 +7,7 @@ import {
   changeHold,
   changeInterface,
   changePackage,
+  changePower,
   changeRoute,
   changeService,
   cleanAptCache,
@@ -181,5 +182,16 @@ export const postHostService = async (req: AuthRequest, res: Response): Promise<
   } catch (error: unknown) {
     logger.error('Host service change error:', error);
     fail(res, error, 'Service command failed');
+  }
+};
+
+export const postHostPower = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const result = await changePower(req.body?.action);
+    logger.info('Host power command', { userId: req.user?.userId, command: result.command, executed: result.executed });
+    ResponseUtil.success(res, result, result.executed ? 'Power command finished' : 'Power command planned');
+  } catch (error: unknown) {
+    logger.error('Host power command error:', error);
+    fail(res, error, 'Power command failed');
   }
 };
