@@ -242,7 +242,7 @@
   "configuration.systemUpdate.toast.planned": "La mise à jour système n’a pas été exécutée. Elle reste seulement planifiée jusqu’à WARDEN_ALLOW_HOST_UPDATE=1.",
   "configuration.systemUpdate.toast.scheduled": "Mise à jour démarrée en arrière-plan. Consultez le journal du serveur pour la progression.",
   "configuration.runtime.title": "Versions d’exécution",
-  "configuration.runtime.description": "Les nouvelles installations utilisent la ligne long terme la plus récente que cette version peut exécuter. Ces boutons lancent ce déplacement sur ce serveur. PostgreSQL est copié à côté de la base active. L’API continue d’utiliser l’originale tant que vous ne changez pas DATABASE_URL.",
+  "configuration.runtime.description": "Les nouvelles installations utilisent la ligne long terme la plus récente que cette version peut exécuter. Ces boutons lancent ce déplacement sur ce serveur. PostgreSQL est copié à côté de la base active. Quand cette copie réussit, DATABASE_URL pointe vers la copie et l’API redémarre. Le volume d’origine est conservé. Une action seulement planifiée laisse le fichier d’environnement et l’API inchangés.",
   "configuration.runtime.node": "Passer Node à 22",
   "configuration.runtime.postgres": "Copier Postgres vers 18",
   "configuration.runtime.confirmTitle": "Démarrer cette mise à niveau d’exécution ?",

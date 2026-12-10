@@ -242,7 +242,7 @@
   "configuration.systemUpdate.toast.planned": "Обновление системы не выполнено. Оно только запланировано, пока не задано WARDEN_ALLOW_HOST_UPDATE=1.",
   "configuration.systemUpdate.toast.scheduled": "Обновление запущено в фоне. Ход смотрите в журнале сервера.",
   "configuration.runtime.title": "Версии среды выполнения",
-  "configuration.runtime.description": "Новые установки используют новейшую ветку долгосрочной поддержки, на которой может работать этот выпуск. Эти кнопки запускают перенос на этом сервере. PostgreSQL копируется рядом с рабочей базой. API продолжает использовать исходную, пока вы не измените DATABASE_URL.",
+  "configuration.runtime.description": "Новые установки используют новейшую ветку долгосрочной поддержки, на которой может работать этот выпуск. Эти кнопки запускают перенос на этом сервере. PostgreSQL копируется рядом с рабочей базой. Когда копия успешна, DATABASE_URL указывает на неё и API перезапускается. Исходный том сохраняется. Только запланированное действие не меняет файл env и API.",
   "configuration.runtime.node": "Перевести Node на 22",
   "configuration.runtime.postgres": "Скопировать Postgres на 18",
   "configuration.runtime.confirmTitle": "Начать это обновление среды выполнения?",

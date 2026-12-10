@@ -242,7 +242,7 @@
   "configuration.systemUpdate.toast.planned": "Sistem güncellemesi çalıştırılmadı. WARDEN_ALLOW_HOST_UPDATE=1 olana kadar yalnızca planlıdır.",
   "configuration.systemUpdate.toast.scheduled": "Güncelleme arka planda başladı. İlerleme için sunucu günlüğüne bakın.",
   "configuration.runtime.title": "Çalışma zamanı sürümleri",
-  "configuration.runtime.description": "Yeni kurulumlar, bu sürümün çalıştırabildiği en yeni uzun süreli hattı kullanır. Bu düğmeler o taşımayı bu sunucuda başlatır. PostgreSQL, çalışan veritabanının yanına kopyalanır. DATABASE_URL değişene kadar API özgün olanı kullanmaya devam eder.",
+  "configuration.runtime.description": "Yeni kurulumlar, bu sürümün çalıştırabildiği en yeni uzun süreli hattı kullanır. Bu düğmeler o taşımayı bu sunucuda başlatır. PostgreSQL, çalışan veritabanının yanına kopyalanır. Kopya başarılı olunca DATABASE_URL kopyayı gösterir ve API yeniden başlar. Özgün birim durur. Yalnızca planlanan bir taşıma env dosyasını ve API’yi değiştirmez.",
   "configuration.runtime.node": "Node sürümünü 22 yap",
   "configuration.runtime.postgres": "Postgres kopyasını 18 yap",
   "configuration.runtime.confirmTitle": "Bu çalışma zamanı yükseltmesi başlasın mı?",

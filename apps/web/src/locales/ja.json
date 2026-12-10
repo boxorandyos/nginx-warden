@@ -242,7 +242,7 @@
   "configuration.systemUpdate.toast.planned": "システム更新は実行されませんでした。WARDEN_ALLOW_HOST_UPDATE=1 が設定されるまでは計画のみです。",
   "configuration.systemUpdate.toast.scheduled": "更新をバックグラウンドで開始しました。進捗はサーバーログを確認してください。",
   "configuration.runtime.title": "ランタイムのバージョン",
-  "configuration.runtime.description": "新規インストールは、このリリースが動かせる最新の長期サポート系統を使います。これらのボタンは、このサーバーでその移行を始めます。PostgreSQL は稼働中のデータベースの横にコピーされます。DATABASE_URL を変えるまで、API は元のデータベースを使い続けます。",
+  "configuration.runtime.description": "新規インストールは、このリリースが動かせる最新の長期サポート系統を使います。これらのボタンは、このサーバーでその移行を始めます。PostgreSQL は稼働中のデータベースの横にコピーされます。コピーが成功すると、DATABASE_URL はそのコピーを指し、API が再起動します。元のボリュームは残します。計画だけのときは env ファイルも API も変えません。",
   "configuration.runtime.node": "Node を 22 へ移行",
   "configuration.runtime.postgres": "Postgres を 18 へコピー",
   "configuration.runtime.confirmTitle": "このランタイムのアップグレードを開始しますか？",

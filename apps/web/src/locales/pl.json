@@ -242,7 +242,7 @@
   "configuration.systemUpdate.toast.planned": "Aktualizacja systemu nie została uruchomiona. Pozostaje tylko zaplanowana, dopóki nie ustawiono WARDEN_ALLOW_HOST_UPDATE=1.",
   "configuration.systemUpdate.toast.scheduled": "Aktualizacja uruchomiona w tle. Sprawdź dziennik serwera, aby śledzić postęp.",
   "configuration.runtime.title": "Wersje środowiska uruchomieniowego",
-  "configuration.runtime.description": "Nowe instalacje używają najnowszej linii długoterminowej, na której może działać to wydanie. Te przyciski rozpoczynają to przeniesienie na tym serwerze. PostgreSQL jest kopiowany obok działającej bazy. API nadal używa oryginału, dopóki nie zmienisz DATABASE_URL.",
+  "configuration.runtime.description": "Nowe instalacje używają najnowszej linii długoterminowej, na której może działać to wydanie. Te przyciski rozpoczynają to przeniesienie na tym serwerze. PostgreSQL jest kopiowany obok działającej bazy. Gdy kopia się uda, DATABASE_URL wskazuje na nią, a API uruchamia się ponownie. Oryginalny wolumen zostaje. Sama zaplanowana akcja nie zmienia pliku env ani API.",
   "configuration.runtime.node": "Przenieś Node na 22",
   "configuration.runtime.postgres": "Skopiuj Postgres do 18",
   "configuration.runtime.confirmTitle": "Rozpocząć to uaktualnienie środowiska uruchomieniowego?",

@@ -150,6 +150,7 @@ export default function Maintenance() {
     },
   });
 
+  const [runtimeResult, setRuntimeResult] = useState<string | null>(null);
   const runtimes = useQuery({
     queryKey: ['system-config', 'runtimes'],
     queryFn: () => systemConfigService.getRuntimes(),
@@ -173,7 +174,9 @@ export default function Maintenance() {
   const runtimeMutation = useMutation({
     mutationFn: (component: 'node' | 'postgres') => systemConfigService.runRuntimeUpgrade(component),
     onSuccess: (res, component) => {
-      toast.success(res.data?.detail || res.message || t('configuration.runtime.confirm'));
+      const detail = res.data?.detail || res.message || t('configuration.runtime.confirm');
+      setRuntimeResult(detail);
+      toast.success(detail);
       if (component !== 'node' || !res.data?.executed) return;
       const cached = queryClient.getQueryData<Awaited<ReturnType<typeof systemConfigService.getRuntimes>>>([
         'system-config',
@@ -190,7 +193,9 @@ export default function Maintenance() {
         err && typeof err === 'object' && 'response' in err
           ? (err as { response?: { data?: { message?: string } } }).response?.data?.message
           : undefined;
-      toast.error(msg || t('configuration.systemUpdate.toast.failed'));
+      const detail = msg || t('configuration.systemUpdate.toast.failed');
+      setRuntimeResult(detail);
+      toast.error(detail);
     },
   });
 
@@ -447,6 +452,21 @@ export default function Maintenance() {
               <p className="mt-1 text-muted-foreground">{row.note}</p>
             </div>
           ))}
+          {(runtimeMutation.isPending || runtimeResult) && (
+            <Alert>
+              <AlertTitle>{t('configuration.runtime.resultTitle')}</AlertTitle>
+              <AlertDescription className="whitespace-pre-wrap text-sm">
+                {runtimeMutation.isPending ? (
+                  <span className="flex items-center gap-2">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    {t('configuration.runtime.running')}
+                  </span>
+                ) : (
+                  runtimeResult
+                )}
+              </AlertDescription>
+            </Alert>
+          )}
           {isAdmin && (
             <div className="flex flex-wrap gap-2">
               {(['node', 'postgres'] as const).map((component) => (

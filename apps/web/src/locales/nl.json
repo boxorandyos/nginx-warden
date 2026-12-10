@@ -242,7 +242,7 @@
   "configuration.systemUpdate.toast.planned": "De systeemupdate is niet uitgevoerd. Hij is alleen gepland tot WARDEN_ALLOW_HOST_UPDATE=1.",
   "configuration.systemUpdate.toast.scheduled": "Update op de achtergrond gestart. Zie het serverlog voor de voortgang.",
   "configuration.runtime.title": "Runtimeversies",
-  "configuration.runtime.description": "Nieuwe installaties gebruiken de nieuwste langetermijnlijn die deze release kan draaien. Deze knoppen starten die verplaatsing op deze server. PostgreSQL wordt naast de actieve database gekopieerd. De API blijft het origineel gebruiken totdat u DATABASE_URL wijzigt.",
+  "configuration.runtime.description": "Nieuwe installaties gebruiken de nieuwste langetermijnlijn die deze release kan draaien. Deze knoppen starten die verplaatsing op deze server. PostgreSQL wordt naast de actieve database gekopieerd. Als die kopie slaagt, wijst DATABASE_URL naar de kopie en start de API opnieuw. Het oorspronkelijke volume blijft. Een alleen geplande actie laat het env-bestand en de API ongewijzigd.",
   "configuration.runtime.node": "Node naar 22 verplaatsen",
   "configuration.runtime.postgres": "Postgres naar 18 kopiëren",
   "configuration.runtime.confirmTitle": "Deze runtime-upgrade starten?",

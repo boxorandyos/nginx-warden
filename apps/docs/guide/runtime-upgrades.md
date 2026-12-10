@@ -26,7 +26,7 @@ sudo bash scripts/update.sh
 
 That rebuilds and restarts the services. It does not pull git. The same host-update gate as the other host commands applies: the action stays planned until an admin turns the product update on in Host flags on that page, or allows host commands. Plan only keeps the command planned even when the product flag is on.
 
-The same page's **Copy Postgres to 18** runs `scripts/upgrade-postgres.sh 18`.
+The same page's **Copy Postgres to 18** runs `scripts/upgrade-postgres.sh 18 --port 15440`. Host actions stay planned until an admin turns the product update on in Host flags on that page, or allows host commands. Plan only keeps the command planned even when the product flag is on. A planned Postgres move does not edit `apps/api/.env` and does not restart the API.
 
 `22` is the newest long-term support line this API can run. The script refuses to install an older major than the one already on the machine. `upgrade-node.sh` is not invoked by `deploy.sh` or `update.sh`. Until the reload finishes, leave the existing processes running.
 
@@ -34,13 +34,13 @@ pnpm stays on the `packageManager` field in `package.json` (`pnpm@8.15.0` today)
 
 ## PostgreSQL
 
-The data directory inside `nginx-warden-postgres-data` cannot start on a newer major. `scripts/upgrade-postgres.sh` dumps the live database, starts `postgres:<major>-alpine` beside it, and restores into a new volume. The container `nginx-warden-postgres` keeps running, and `apps/api/.env` is not edited.
+The data directory inside `nginx-warden-postgres-data` cannot start on a newer major. `scripts/upgrade-postgres.sh` dumps the live database, starts `postgres:<major>-alpine` beside it, and restores into a new volume. The container `nginx-warden-postgres` keeps running. The script does not edit `apps/api/.env` and does not delete either volume.
 
 ```bash
 sudo UPGRADE_POSTGRES_CONFIRM=1 bash scripts/upgrade-postgres.sh 18
 ```
 
-Allowed targets are 16, 17, and 18, and the target must be newer than the running image. The console uses 18. The copy listens on `127.0.0.1:15440` (override with `--port`). Switch by pointing `DATABASE_URL` at that port after you have queried the copy. Point it back at the original port to roll back.
+Allowed targets are 16, 17, and 18, and the target must be newer than the running image. The console uses 18 and passes `--port 15440`. The copy listens on `127.0.0.1:15440`. When that copy exits successfully and host updates are allowed, the console rewrites the port in `DATABASE_URL` inside `apps/api/.env` and restarts the API. The user, password, database name, and every other env value stay as they are. The original volume stays. Roll back by pointing `DATABASE_URL` at the original port and restarting the API. A manual run of the script leaves the env file unchanged.
 
 `scripts/deploy.sh` keeps `nginx-warden-postgres-data` when it already exists and starts it with the image recorded in `/etc/nginx-warden/postgres.image`, or `postgres:15-alpine` when that file is missing. It creates `postgres:18-alpine` only when the volume is absent.
 

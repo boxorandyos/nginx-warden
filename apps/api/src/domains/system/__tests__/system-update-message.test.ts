@@ -6,12 +6,16 @@ const { runGithubUpdateAndInstallScript, runNodeReloadScript } = vi.hoisted(() =
   runNodeReloadScript: vi.fn(),
 }));
 
-vi.mock('../system-update.service', () => ({
-  runGithubUpdateAndInstallScript,
-  runNodeReloadScript,
-  runPackageUpdateScript: vi.fn(),
-  readSystemUpdateLogTail: vi.fn(),
-}));
+vi.mock('../system-update.service', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../system-update.service')>();
+  return {
+    ...actual,
+    runGithubUpdateAndInstallScript,
+    runNodeReloadScript,
+    runPackageUpdateScript: vi.fn(),
+    readSystemUpdateLogTail: vi.fn(),
+  };
+});
 
 vi.mock('../../../config', () => ({
   config: {

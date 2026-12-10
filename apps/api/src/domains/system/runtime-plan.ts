@@ -1,4 +1,5 @@
 import { HOST_UPDATE_HINT } from './maintenance';
+import { POSTGRES_COPY_PORT } from './postgres-handoff';
 
 export type RuntimeComponent = 'node' | 'postgres';
 
@@ -14,7 +15,11 @@ export interface RuntimeTarget {
 /** Node 22 is the newest LTS Prisma 5 in this API can run. Node 24 is the current LTS. */
 export const runtimeTargets: Record<RuntimeComponent, RuntimeTarget> = {
   node: { script: 'upgrade-node.sh', args: ['22'], confirm: 'UPGRADE_NODE_CONFIRM' },
-  postgres: { script: 'upgrade-postgres.sh', args: ['18'], confirm: 'UPGRADE_POSTGRES_CONFIRM' },
+  postgres: {
+    script: 'upgrade-postgres.sh',
+    args: ['18', '--port', String(POSTGRES_COPY_PORT)],
+    confirm: 'UPGRADE_POSTGRES_CONFIRM',
+  },
 };
 
 export interface RuntimeRow {
@@ -41,7 +46,7 @@ export function describeRuntimes(nodeVersion: string): RuntimeRow[] {
       current: 'the nginx-warden-postgres container',
       newInstall: '18',
       latestLts: '18',
-      note: 'A new volume uses Postgres 18. This action copies an older database beside it and leaves the live one running.',
+      note: 'A new volume uses Postgres 18. When the copy succeeds, DATABASE_URL is pointed at that volume and the API restarts. The original volume is kept. A planned move does not change the env file or restart the API.',
       canRun: true,
     },
     {

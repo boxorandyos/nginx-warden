@@ -242,7 +242,7 @@
   "configuration.systemUpdate.toast.planned": "Pembaruan sistem tidak dijalankan. Pembaruan hanya direncanakan sampai WARDEN_ALLOW_HOST_UPDATE=1.",
   "configuration.systemUpdate.toast.scheduled": "Pembaruan dimulai di latar belakang. Lihat log server untuk progres.",
   "configuration.runtime.title": "Versi runtime",
-  "configuration.runtime.description": "Pemasangan baru memakai jalur jangka panjang terbaru yang dapat dijalankan rilis ini. Tombol ini memulai perpindahan itu di server ini. PostgreSQL disalin di samping basis data yang hidup. API tetap memakai yang asli sampai Anda mengubah DATABASE_URL.",
+  "configuration.runtime.description": "Pemasangan baru memakai jalur jangka panjang terbaru yang dapat dijalankan rilis ini. Tombol ini memulai perpindahan itu di server ini. PostgreSQL disalin di samping basis data yang hidup. Saat salinan itu berhasil, DATABASE_URL diarahkan ke salinan dan API dimulai ulang. Volume asli tetap ada. Langkah yang hanya direncanakan tidak mengubah berkas env maupun API.",
   "configuration.runtime.node": "Pindahkan Node ke 22",
   "configuration.runtime.postgres": "Salin Postgres ke 18",
   "configuration.runtime.confirmTitle": "Mulai peningkatan runtime ini?",

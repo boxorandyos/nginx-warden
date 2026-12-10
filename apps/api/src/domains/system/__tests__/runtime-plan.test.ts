@@ -6,7 +6,10 @@ describe('runtime upgrades', () => {
     const node = describeRuntimes('v20.19.0').find((row) => row.id === 'node');
     expect(node?.newInstall).toBe('22');
     expect(node?.latestLts).toBe('24');
-    expect(describeRuntimes('v22.14.0').find((row) => row.id === 'postgres')?.newInstall).toBe('18');
+    const postgres = describeRuntimes('v22.14.0').find((row) => row.id === 'postgres');
+    expect(postgres?.newInstall).toBe('18');
+    expect(postgres?.note).toContain('original volume is kept');
+    expect(postgres?.note).toContain('planned move does not change the env file');
   });
 
   it('plans the script until host updates are enabled', () => {
@@ -15,7 +18,7 @@ describe('runtime upgrades', () => {
     expect(planRuntime('postgres', true)).toEqual({
       component: 'postgres',
       executed: true,
-      detail: 'scheduled: bash scripts/upgrade-postgres.sh 18',
+      detail: 'scheduled: bash scripts/upgrade-postgres.sh 18 --port 15440',
     });
     expect(() => planRuntime('redis', true)).toThrow(/component/);
   });

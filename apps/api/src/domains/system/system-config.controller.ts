@@ -149,8 +149,19 @@ export const runNodeReload = async (req: AuthRequest, res: Response): Promise<vo
 export const runRuntimeUpgrade = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const result = await scheduleRuntimeUpgrade(String(req.body?.component ?? ''));
-    logger.info('Runtime upgrade from UI', { userId: req.user?.userId, component: result.component, executed: result.executed });
-    ResponseUtil.success(res, result, result.executed ? 'Runtime upgrade scheduled' : 'Runtime upgrade planned');
+    logger.info('Runtime upgrade from UI', {
+      userId: req.user?.userId,
+      component: result.component,
+      executed: result.executed,
+      databaseUrlUpdated: result.databaseUrlUpdated,
+      apiRestarted: result.apiRestarted,
+    });
+    const message = result.databaseUrlUpdated
+      ? 'API pointed at the Postgres copy'
+      : result.executed
+        ? 'Runtime upgrade scheduled'
+        : 'Runtime upgrade planned';
+    ResponseUtil.success(res, result, message);
   } catch (error: unknown) {
     logger.error('Runtime upgrade error:', error);
     const message = error instanceof Error ? error.message : 'Runtime upgrade failed';
