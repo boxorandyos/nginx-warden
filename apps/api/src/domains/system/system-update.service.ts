@@ -6,7 +6,7 @@ import logger from '../../utils/logger';
 import { isGitBranchName, isGitRemoteName } from './host-flags';
 import { HOST_UPDATE_HINT, hostUpdateAllowed, webSystemUpdateEnabled } from './maintenance';
 import { readNodeBinaryVersion } from './node-binary';
-import { nodeMajor, nodeReloadNeeded, planNodeReload, supportedNodeMajors } from './runtime-plan';
+import { nodeMajor, nodeReloadSkip, planNodeReload, type NodeReloadSkip } from './runtime-plan';
 
 /** Same path as scripts/update.sh (LOG_FILE) — shown in API response */
 export const NGINX_WARDEN_UI_UPDATE_LOG = '/var/log/nginx-warden-ui-update.log';
@@ -58,8 +58,12 @@ export type SystemUpdateResult = {
   output: string;
   scheduled: boolean;
   logFile: string;
-  /** Set when the Node on disk is not a major this API can reload onto. */
+  /**
+   * Set only when the on-disk major is one this API cannot run.
+   * A finished move or an unreadable binary uses `reloadSkip` instead.
+   */
   refused?: boolean;
+  reloadSkip?: NodeReloadSkip;
 };
 
 /**
@@ -233,12 +237,14 @@ export async function runPackageUpdateScript(): Promise<SystemUpdateResult> {
   };
 }
 
-function nodeReloadRefusal(diskVersion: string | null): string {
-  const disk = nodeMajor(diskVersion);
-  if (disk !== null && !supportedNodeMajors().includes(disk)) {
-    return `refused: scripts/update.sh (Node ${disk} on disk is not a major this API can run)`;
+function nodeReloadSkipOutput(reason: NodeReloadSkip, diskVersion: string | null): string {
+  if (reason === 'unsupported') {
+    return `refused: scripts/update.sh (Node ${nodeMajor(diskVersion)} on disk is not a major this API can run)`;
   }
-  return 'refused: scripts/update.sh (no Node reload is needed)';
+  if (reason === 'current') {
+    return 'skipped: scripts/update.sh (the API process already matches the Node major on disk)';
+  }
+  return 'skipped: scripts/update.sh (the Node binary on disk could not be read)';
 }
 
 /**
@@ -253,11 +259,13 @@ export async function runNodeReloadScript(
   processVersion: string = process.version,
 ): Promise<SystemUpdateResult> {
   const diskVersion = await readDisk();
-  if (!nodeReloadNeeded(processVersion, diskVersion)) {
+  const skip = nodeReloadSkip(processVersion, diskVersion);
+  if (skip) {
     return {
-      output: nodeReloadRefusal(diskVersion),
+      output: nodeReloadSkipOutput(skip, diskVersion),
       scheduled: false,
-      refused: true,
+      refused: skip === 'unsupported',
+      reloadSkip: skip,
       logFile: NGINX_WARDEN_UI_UPDATE_LOG,
     };
   }

@@ -136,6 +136,7 @@ describe('runNodeReload message', () => {
       output: 'refused: scripts/update.sh (Node 24 on disk is not a major this API can run)',
       scheduled: false,
       refused: true,
+      reloadSkip: 'unsupported',
       logFile: '/var/log/nginx-warden-ui-update.log',
     };
     runNodeReloadScript.mockResolvedValue(data);
@@ -149,5 +150,37 @@ describe('runNodeReload message', () => {
       message: 'Node reload was not run; the Node major on disk is not one this API can run',
     });
     expect(res.json.mock.calls[0][0].message).not.toMatch(/scheduled|completed|planned/i);
+  });
+
+  it('does not use the cannot-run message for a finished move or an unreadable binary', async () => {
+    const finished = {
+      output: 'skipped: scripts/update.sh (the API process already matches the Node major on disk)',
+      scheduled: false,
+      refused: false,
+      reloadSkip: 'current' as const,
+      logFile: '/var/log/nginx-warden-ui-update.log',
+    };
+    runNodeReloadScript.mockResolvedValue(finished);
+    const finishedRes = mockRes();
+    await runNodeReload({ user: { userId: 'admin' } } as never, finishedRes);
+    expect(finishedRes.json.mock.calls[0][0].message).toBe(
+      'Node reload was not run; the API process already matches the Node major on disk',
+    );
+    expect(finishedRes.json.mock.calls[0][0].message).not.toMatch(/not a major|cannot run/i);
+
+    const unreadable = {
+      output: 'skipped: scripts/update.sh (the Node binary on disk could not be read)',
+      scheduled: false,
+      refused: false,
+      reloadSkip: 'unreadable' as const,
+      logFile: '/var/log/nginx-warden-ui-update.log',
+    };
+    runNodeReloadScript.mockResolvedValue(unreadable);
+    const unreadableRes = mockRes();
+    await runNodeReload({ user: { userId: 'admin' } } as never, unreadableRes);
+    expect(unreadableRes.json.mock.calls[0][0].message).toBe(
+      'Node reload was not run; the Node binary on disk could not be read',
+    );
+    expect(unreadableRes.json.mock.calls[0][0].message).not.toMatch(/not a major|cannot run/i);
   });
 });

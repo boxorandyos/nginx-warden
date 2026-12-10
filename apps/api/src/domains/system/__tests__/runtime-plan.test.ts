@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeNodeReload, describeRuntimes, nodeReloadNeeded, planNodeReload, planRuntime } from '../runtime-plan';
+import { describeNodeReload, describeRuntimes, nodeReloadNeeded, nodeReloadSkip, planNodeReload, planRuntime } from '../runtime-plan';
 
 describe('runtime upgrades', () => {
   it('offers Node 22 on a new install and names Node 24 as the current LTS', () => {
@@ -30,6 +30,12 @@ describe('runtime upgrades', () => {
     expect(nodeReloadNeeded('v18.20.0', 'v20.11.0')).toBe(false);
     expect(nodeReloadNeeded('v20.19.0', 'v24.1.0')).toBe(false);
     expect(nodeReloadNeeded('v22.14.0', 'v26.0.0')).toBe(false);
+    expect(nodeReloadSkip('v20.19.0', 'v24.1.0')).toBe('unsupported');
+    expect(nodeReloadSkip('v22.14.0', 'v26.0.0')).toBe('unsupported');
+    expect(nodeReloadSkip('v22.14.0', 'v22.21.0')).toBe('current');
+    expect(nodeReloadSkip('v22.14.0', null)).toBe('unreadable');
+    expect(nodeReloadSkip('v22.14.0', 'not-a-version')).toBe('unreadable');
+    expect(nodeReloadSkip('v20.19.0', 'v22.14.0')).toBeNull();
     expect(describeNodeReload('v20.19.0', 'v22.14.0')).toEqual({
       reload: true,
       processVersion: 'v20.19.0',

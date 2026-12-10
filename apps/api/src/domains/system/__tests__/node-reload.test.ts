@@ -123,9 +123,36 @@ describe('node reload script', () => {
       const result = await runNodeReloadScript(spawnImpl, async () => disk, processOnNode20);
       expect(result.scheduled).toBe(false);
       expect(result.refused).toBe(true);
+      expect(result.reloadSkip).toBe('unsupported');
       expect(result.output).toContain('not a major this API can run');
       expect(result.output).not.toContain('planned:');
       expect(spawnImpl).not.toHaveBeenCalled();
     }
+  });
+
+  it('does not call a finished move or an unreadable binary a major this API cannot run', async () => {
+    setEnv({
+      NGINX_WARDEN_ROOT: repoRoot,
+      NGINX_WARDEN_HOME: undefined,
+      ENABLE_WEB_SYSTEM_UPDATE: '1',
+      WARDEN_ALLOW_HOST_UPDATE: '1',
+    });
+
+    const finishedSpawn = fakeSpawn().spawnImpl;
+    const finished = await runNodeReloadScript(finishedSpawn, async () => 'v22.14.0', 'v22.21.0');
+    expect(finished.scheduled).toBe(false);
+    expect(finished.refused).not.toBe(true);
+    expect(finished.reloadSkip).toBe('current');
+    expect(finished.output).not.toContain('not a major this API can run');
+    expect(finishedSpawn).not.toHaveBeenCalled();
+
+    const unreadableSpawn = fakeSpawn().spawnImpl;
+    const unreadable = await runNodeReloadScript(unreadableSpawn, async () => null, processOnNode20);
+    expect(unreadable.scheduled).toBe(false);
+    expect(unreadable.refused).not.toBe(true);
+    expect(unreadable.reloadSkip).toBe('unreadable');
+    expect(unreadable.output).toContain('could not be read');
+    expect(unreadable.output).not.toContain('not a major this API can run');
+    expect(unreadableSpawn).not.toHaveBeenCalled();
   });
 });

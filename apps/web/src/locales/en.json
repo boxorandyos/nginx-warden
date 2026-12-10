@@ -288,6 +288,8 @@
   "configuration.runtime.reloadScheduled": "Reload started. The services will rebuild and restart.",
   "configuration.runtime.reloadPlanned": "Reload was not run. It stays planned until host updates are allowed.",
   "configuration.runtime.reloadRefused": "Reload was not run. The Node major on disk is not one this API can run.",
+  "configuration.runtime.reloadCurrent": "Reload was not run. This API is already on the Node major on disk.",
+  "configuration.runtime.reloadUnreadable": "Reload was not run. The Node binary on disk could not be read.",
   "configuration.packageUpdate.button": "Update packages",
   "configuration.packageUpdate.confirmTitle": "Upgrade host packages?",
   "configuration.packageUpdate.confirmDesc": "This runs apt upgrade for installed packages from a fixed list: nginx, keepalived, crowdsec, ca-certificates, and openssl. It does not upgrade the rest of the system.",

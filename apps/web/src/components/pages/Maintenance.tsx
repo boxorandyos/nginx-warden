@@ -207,7 +207,15 @@ export default function Maintenance() {
         setPollUpdateLog(true);
         return;
       }
-      if (res.data?.refused) {
+      if (res.data?.reloadSkip === 'current') {
+        toast.info(t('configuration.runtime.reloadCurrent'));
+        return;
+      }
+      if (res.data?.reloadSkip === 'unreadable') {
+        toast.error(t('configuration.runtime.reloadUnreadable'));
+        return;
+      }
+      if (res.data?.reloadSkip === 'unsupported' || res.data?.refused) {
         toast.error(t('configuration.runtime.reloadRefused'));
         return;
       }

@@ -79,11 +79,21 @@ export function nodeMajor(version: string | null | undefined): number | null {
   return Number.isInteger(major) ? major : null;
 }
 
-export function nodeReloadNeeded(processVersion: string, diskVersion: string | null | undefined): boolean {
-  const running = nodeMajor(processVersion);
+/** Why a reload must not start. `unsupported` is the only cannot-run case. */
+export type NodeReloadSkip = 'unsupported' | 'current' | 'unreadable';
+
+export function nodeReloadSkip(processVersion: string, diskVersion: string | null | undefined): NodeReloadSkip | null {
   const disk = nodeMajor(diskVersion);
-  if (running === null || disk === null || running === disk) return false;
-  return supportedNodeMajors().includes(disk);
+  if (disk === null) return 'unreadable';
+  if (!supportedNodeMajors().includes(disk)) return 'unsupported';
+  const running = nodeMajor(processVersion);
+  if (running === null) return 'unreadable';
+  if (running === disk) return 'current';
+  return null;
+}
+
+export function nodeReloadNeeded(processVersion: string, diskVersion: string | null | undefined): boolean {
+  return nodeReloadSkip(processVersion, diskVersion) === null;
 }
 
 export function describeNodeReload(
