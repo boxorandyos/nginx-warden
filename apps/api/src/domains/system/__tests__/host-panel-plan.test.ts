@@ -3,11 +3,16 @@ import { HOST_UPDATE_HINT } from '../maintenance';
 import {
   APT_SIMULATE_ARGV,
   HOST_UPGRADE_LOG,
+  IP_ROUTE6_ARGV,
+  LSBLK_ARGV,
   applyHostPlan,
   assertDiskCommandAllowed,
   currentHostUpdateAllowed,
   parseAptHistory,
   parseAptPending,
+  parseIpRoutes,
+  parseIpRoutesCombined,
+  parseLsblk,
   planAptClean,
   planAptUpdate,
   planFullUpgrade,
@@ -17,6 +22,9 @@ import {
   planPartition,
   planRoute,
   planService,
+  scheduledUpgradeResult,
+  upgradeLogFinished,
+  upgradeRunMarker,
 } from '../host-panel-plan';
 
 const ifaces = ['eth0', 'ens3'];
@@ -177,5 +185,54 @@ describe('host panel planners', () => {
     expect(() => planService('restart', 'poweroff.service', false)).toThrow(/reboot or shutdown/);
     expect(planService('start', 'nginx-warden-backend.service', true).executed).toBe(true);
     expect(planService('start', 'nginx-warden-backend.service', true).command).toBe('systemctl start nginx-warden-backend.service');
+  });
+
+  it('keeps a queued full upgrade unfinished until this run marker appears', () => {
+    const plan = planFullUpgrade(true);
+    const runId = 'nginx-warden-full-upgrade-20';
+    const queued = scheduledUpgradeResult(plan, runId);
+    expect(queued.executed).toBe(false);
+    expect(queued.scheduled).toBe(true);
+    expect(queued.runId).toBe(runId);
+    expect(queued.output).toContain('scheduled');
+    const previous = `${upgradeRunMarker('nginx-warden-full-upgrade-19', 'done')}\n`;
+    const current = `${previous}${upgradeRunMarker(runId, 'start')}\napt-get update\n`;
+    expect(upgradeLogFinished(current, runId)).toBe(false);
+    expect(upgradeLogFinished(`${current}${upgradeRunMarker(runId, 'done')}\n`, runId)).toBe(true);
+    expect(upgradeLogFinished(previous, runId)).toBe(false);
+    expect(upgradeLogFinished('=== done ===\n', runId)).toBe(false);
+  });
+
+  it('reads lsblk mountpoints and fstype from stdout only', () => {
+    expect(LSBLK_ARGV.join(' ')).toContain('FSTYPE');
+    expect(LSBLK_ARGV.join(' ')).toContain('MOUNTPOINTS');
+    const stdout = JSON.stringify({
+      blockdevices: [
+        {
+          name: 'sda',
+          size: '1000',
+          type: 'disk',
+          fstype: null,
+          mountpoints: [null],
+          children: [
+            { name: 'sda1', size: 500, type: 'part', fstype: 'ext4', mountpoints: ['/'] },
+          ],
+        },
+      ],
+    });
+    expect(() => parseLsblk(`${stdout}\nlsblk: warning`)).toThrow();
+    const [disk] = parseLsblk(stdout);
+    expect(disk.children[0].fstype).toBe('ext4');
+    expect(disk.children[0].mountpoint).toBe('/');
+    expect(disk.mountpoint).toBeNull();
+  });
+
+  it('collects IPv6 routes beside IPv4 and ignores stderr', () => {
+    expect(IP_ROUTE6_ARGV).toEqual(['ip', '-json', '-6', 'route']);
+    const v4 = JSON.stringify([{ dst: 'default', gateway: '10.0.0.1', dev: 'eth0', protocol: 'dhcp' }]);
+    const v6 = JSON.stringify([{ dst: 'default', gateway: '2001:db8::1', dev: 'eth0', protocol: 'ra' }]);
+    expect(() => parseIpRoutes(`${v6}\nwarning`)).toThrow();
+    const routes = parseIpRoutesCombined(v4, v6);
+    expect(routes.map((row) => row.via)).toEqual(['10.0.0.1', '2001:db8::1']);
   });
 });

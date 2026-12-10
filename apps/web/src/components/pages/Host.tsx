@@ -79,14 +79,22 @@ function formatUptime(seconds: number): string {
   return `${days}d ${hours}h ${minutes}m`;
 }
 
-function CommandResult({ result, log }: { result: HostCommandResult | null; log?: string }) {
+function CommandResult({
+  result,
+  log,
+  status,
+}: {
+  result: HostCommandResult | null;
+  log?: string;
+  status?: string;
+}) {
   const { t } = useTranslation();
   if (!result && !log) return null;
   return (
     <div className="space-y-2">
       {result && (
         <>
-          <p className="text-sm text-muted-foreground">{result.executed ? t('host.ran') : t('host.planned')}</p>
+          <p className="text-sm text-muted-foreground">{status ?? (result.executed ? t('host.ran') : t('host.planned'))}</p>
           <div>
             <Label>{t('host.command')}</Label>
             <pre className="mt-1 whitespace-pre-wrap break-all rounded-md border border-border bg-muted/30 p-3 font-mono text-[11px] leading-relaxed">
@@ -281,6 +289,8 @@ function PackagesSection() {
   const [holdName, setHoldName] = useState('');
   const [result, setResult] = useState<HostCommandResult | null>(null);
   const [pollLog, setPollLog] = useState(false);
+  const [upgradeRunId, setUpgradeRunId] = useState<string | null>(null);
+  const [upgradeFinished, setUpgradeFinished] = useState(false);
   const apt = useQuery({
     queryKey: ['host', 'apt'],
     queryFn: async () => {
@@ -305,8 +315,12 @@ function PackagesSection() {
     return () => clearTimeout(timer);
   }, [pollLog]);
   useEffect(() => {
-    if (log.data?.content.includes('=== done ===')) setPollLog(false);
-  }, [log.data?.content]);
+    if (!pollLog || !upgradeRunId || !log.data?.content.includes(`=== done ${upgradeRunId} ===`)) return;
+    setPollLog(false);
+    setUpgradeFinished(true);
+    queryClient.invalidateQueries({ queryKey: ['host', 'apt'] });
+    toast.success(t('host.ran'));
+  }, [pollLog, upgradeRunId, log.data?.content, queryClient, t]);
 
   const finish = (res: { success: boolean; data?: HostCommandResult; message?: string }, reload?: boolean) => {
     if (!res.success || !res.data) {
@@ -314,7 +328,16 @@ function PackagesSection() {
       return;
     }
     setResult(res.data);
-    if (res.data.executed && res.data.logFile) setPollLog(true);
+    if (res.data.scheduled && res.data.runId) {
+      setUpgradeRunId(res.data.runId);
+      setUpgradeFinished(false);
+      setPollLog(true);
+      toast.info(t('host.packages.upgradeRunning'));
+      return;
+    }
+    setUpgradeRunId(null);
+    setUpgradeFinished(false);
+    setPollLog(false);
     if (reload) queryClient.invalidateQueries({ queryKey: ['host', 'apt'] });
     if (res.data.executed) toast.success(t('host.ran'));
     else toast.info(t('host.planned'));
@@ -355,6 +378,10 @@ function PackagesSection() {
   const holdOk = PACKAGE_NAME.test(holdName.trim());
   const data = apt.data;
   const logText = log.data?.content || (log.data && !log.data.exists ? t('host.packages.logEmpty') : '');
+  const showUpgradeLog = Boolean(result?.scheduled && result.runId);
+  const resultStatus = result?.scheduled
+    ? (upgradeFinished ? t('host.ran') : t('host.packages.upgradeRunning'))
+    : undefined;
 
   return (
     <Card>
@@ -478,7 +505,7 @@ function PackagesSection() {
             />
           </div>
         </div>
-        <CommandResult result={result} log={pollLog ? logText : undefined} />
+        <CommandResult result={result} log={showUpgradeLog ? logText : undefined} status={resultStatus} />
       </CardContent>
     </Card>
   );

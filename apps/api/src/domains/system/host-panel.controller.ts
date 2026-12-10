@@ -95,8 +95,9 @@ export const postHostHold = async (req: AuthRequest, res: Response): Promise<voi
 export const postHostFullUpgrade = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const result = await runFullUpgrade();
-    logger.info('Host full upgrade', { userId: req.user?.userId, command: result.command, executed: result.executed });
-    ResponseUtil.success(res, result, result.executed ? 'Full upgrade scheduled' : 'Full upgrade planned');
+    logger.info('Host full upgrade', { userId: req.user?.userId, command: result.command, executed: result.executed, scheduled: result.scheduled, runId: result.runId });
+    const message = result.scheduled ? 'Full upgrade scheduled' : result.executed ? 'Full upgrade finished' : 'Full upgrade planned';
+    ResponseUtil.success(res, result, message);
   } catch (error: unknown) {
     logger.error('Host full upgrade error:', error);
     fail(res, error, 'Full upgrade failed');

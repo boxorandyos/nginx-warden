@@ -16,6 +16,9 @@ import {
   APT_SIMULATE_ARGV,
   HOST_OUTPUT_MAX_BYTES,
   HOST_UPGRADE_LOG,
+  IP_ROUTE_ARGV,
+  IP_ROUTE6_ARGV,
+  LSBLK_ARGV,
   type AptHistoryRecord,
   type AptPending,
   type BlockDevice,
@@ -35,7 +38,7 @@ import {
   parseAptPending,
   parseDiskUse,
   parseIpLink,
-  parseIpRoutes,
+  parseIpRoutesCombined,
   parseLsblk,
   parseResolvConf,
   parseSystemctlUnits,
@@ -48,6 +51,7 @@ import {
   planPartition,
   planRoute,
   planService,
+  scheduledUpgradeResult,
   trimHostOutput,
 } from './host-panel-plan';
 
@@ -66,7 +70,11 @@ function asValidation<T>(fn: () => T): T {
   }
 }
 
-async function runArgv(argv: string[], timeout: number, extraEnv?: Record<string, string>): Promise<string> {
+async function captureArgv(
+  argv: string[],
+  timeout: number,
+  extraEnv?: Record<string, string>,
+): Promise<{ stdout: string; stderr: string }> {
   const [bin, ...args] = argv;
   try {
     const { stdout, stderr } = await execFileAsync(bin, args, {
@@ -74,12 +82,23 @@ async function runArgv(argv: string[], timeout: number, extraEnv?: Record<string
       maxBuffer: 2 * 1024 * 1024,
       env: extraEnv ? { ...process.env, ...extraEnv } : process.env,
     });
-    return trimHostOutput(`${stdout ?? ''}${stderr ? (stdout ? '\n' : '') + stderr : ''}`);
+    return { stdout: String(stdout ?? ''), stderr: String(stderr ?? '') };
   } catch (error) {
     const failed = error as { stdout?: string; stderr?: string; message?: string };
     const output = trimHostOutput(`${failed.stdout ?? ''}${failed.stderr ?? ''}`).trim();
     throw new Error(output || failed.message || `${bin} failed`);
   }
+}
+
+async function runArgv(argv: string[], timeout: number, extraEnv?: Record<string, string>): Promise<string> {
+  const { stdout, stderr } = await captureArgv(argv, timeout, extraEnv);
+  return trimHostOutput(`${stdout}${stderr ? (stdout ? '\n' : '') + stderr : ''}`);
+}
+
+/** JSON readers use stdout only. A warning on stderr must not be parsed. */
+async function runStdout(argv: string[], timeout: number): Promise<string> {
+  const { stdout } = await captureArgv(argv, timeout);
+  return stdout;
 }
 
 async function runPlan(plan: HostArgvPlan, timeout: number, extraEnv?: Record<string, string>): Promise<HostCommandResult> {
@@ -173,10 +192,16 @@ async function scheduleFullUpgrade(plan: HostArgvPlan): Promise<HostCommandResul
       `-pWorkingDirectory=${root}`,
       `-pStandardOutput=append:${HOST_UPGRADE_LOG}`,
       `-pStandardError=append:${HOST_UPGRADE_LOG}`,
+      '-E',
+      `HOST_UPGRADE_ID=${unitName}`,
       'bash',
       scriptAbs,
     ],
-    { detached: true, stdio: 'ignore', env: { ...process.env, DEBIAN_FRONTEND: 'noninteractive' } },
+    {
+      detached: true,
+      stdio: 'ignore',
+      env: { ...process.env, DEBIAN_FRONTEND: 'noninteractive', HOST_UPGRADE_ID: unitName },
+    },
   );
   child.on('error', (error: Error) => {
     logger.error('Failed to start systemd-run for host full upgrade', error);
@@ -186,12 +211,7 @@ async function scheduleFullUpgrade(plan: HostArgvPlan): Promise<HostCommandResul
     throw new Error('Could not start full upgrade');
   }
   logger.info('Host full upgrade scheduled via systemd-run', { pid: child.pid, unitName });
-  return {
-    command: plan.command,
-    executed: true,
-    output: `Full upgrade scheduled.\nProgress is written to: ${HOST_UPGRADE_LOG}`,
-    logFile: HOST_UPGRADE_LOG,
-  };
+  return scheduledUpgradeResult(plan, unitName);
 }
 
 export async function runFullUpgrade(): Promise<HostCommandResult> {
@@ -243,10 +263,11 @@ export interface HostNetworkView {
 }
 
 export async function readNetwork(): Promise<HostNetworkView> {
-  const [link, addr, route] = await Promise.all([
-    runArgv(['ip', '-json', 'link'], SHORT_TIMEOUT_MS),
-    runArgv(['ip', '-json', 'addr'], SHORT_TIMEOUT_MS),
-    runArgv(['ip', '-json', 'route'], SHORT_TIMEOUT_MS),
+  const [link, addr, route4, route6] = await Promise.all([
+    runStdout(['ip', '-json', 'link'], SHORT_TIMEOUT_MS),
+    runStdout(['ip', '-json', 'addr'], SHORT_TIMEOUT_MS),
+    runStdout([...IP_ROUTE_ARGV], SHORT_TIMEOUT_MS),
+    runStdout([...IP_ROUTE6_ARGV], SHORT_TIMEOUT_MS).catch(() => '[]'),
   ]);
   let dns: ResolvConf = { nameservers: [], search: [], options: [] };
   try {
@@ -255,9 +276,9 @@ export async function readNetwork(): Promise<HostNetworkView> {
     logger.warn('Could not read /etc/resolv.conf', error);
   }
   return {
-    command: 'ip -json link\nip -json addr\nip -json route',
+    command: `ip -json link\nip -json addr\n${IP_ROUTE_ARGV.join(' ')}\n${IP_ROUTE6_ARGV.join(' ')}`,
     interfaces: mergeIpAddresses(parseIpLink(link), addr),
-    routes: parseIpRoutes(route),
+    routes: parseIpRoutesCombined(route4, route6),
     dns,
   };
 }
@@ -289,10 +310,10 @@ export async function readDisks(): Promise<HostDiskView> {
   const [bytes, inodes, blocks] = await Promise.all([
     runArgv(['df', '-B1', '-P'], SHORT_TIMEOUT_MS),
     runArgv(['df', '-P', '-i'], SHORT_TIMEOUT_MS),
-    runArgv(['lsblk', '-J', '-b'], SHORT_TIMEOUT_MS),
+    runStdout([...LSBLK_ARGV], SHORT_TIMEOUT_MS),
   ]);
   return {
-    command: 'df -B1 -P\ndf -P -i\nlsblk -J -b',
+    command: `df -B1 -P\ndf -P -i\n${LSBLK_ARGV.join(' ')}`,
     mounts: parseDiskUse(bytes, inodes),
     devices: parseLsblk(blocks),
   };

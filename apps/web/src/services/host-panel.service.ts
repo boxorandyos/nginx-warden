@@ -6,6 +6,8 @@ export interface HostCommandResult {
   executed: boolean;
   output: string;
   logFile?: string;
+  scheduled?: boolean;
+  runId?: string;
 }
 
 export interface HostOverview {

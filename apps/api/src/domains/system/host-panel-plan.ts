@@ -8,6 +8,9 @@ export const APT_HISTORY_LOG = '/var/log/apt/history.log';
 export const APT_HISTORY_LOG_GZ = '/var/log/apt/history.log.1.gz';
 
 export const APT_SIMULATE_ARGV = ['apt-get', '-s', '-o', 'Debug::NoLocking=true', 'upgrade'] as const;
+export const IP_ROUTE_ARGV = ['ip', '-json', 'route'] as const;
+export const IP_ROUTE6_ARGV = ['ip', '-json', '-6', 'route'] as const;
+export const LSBLK_ARGV = ['lsblk', '-J', '-b', '-o', 'NAME,SIZE,TYPE,FSTYPE,MOUNTPOINTS'] as const;
 export const APT_UPDATE_ARGV = ['apt-get', 'update'] as const;
 export const APT_CLEAN_ARGV = ['apt-get', 'clean'] as const;
 export const APT_HOLD_LIST_ARGV = ['apt-mark', 'showhold'] as const;
@@ -46,6 +49,35 @@ export interface HostCommandResult {
   executed: boolean;
   output: string;
   logFile?: string;
+  /** True when systemd-run has queued the unit and apt has not finished. */
+  scheduled?: boolean;
+  runId?: string;
+}
+
+const UPGRADE_RUN_ID = /^nginx-warden-full-upgrade-\d+$/;
+
+export function upgradeRunMarker(runId: string, kind: 'start' | 'done'): string {
+  if (!UPGRADE_RUN_ID.test(runId)) {
+    throw new Error('upgrade run id is invalid');
+  }
+  return `=== ${kind} ${runId} ===`;
+}
+
+/** True only when this run's done line is in the log. An older run's marker does not count. */
+export function upgradeLogFinished(content: string, runId: string): boolean {
+  return content.includes(upgradeRunMarker(runId, 'done'));
+}
+
+export function scheduledUpgradeResult(plan: HostArgvPlan, runId: string): HostCommandResult {
+  upgradeRunMarker(runId, 'start');
+  return {
+    command: plan.command,
+    executed: false,
+    scheduled: true,
+    output: `Full upgrade scheduled.\nProgress is written to: ${HOST_UPGRADE_LOG}`,
+    logFile: HOST_UPGRADE_LOG,
+    runId,
+  };
 }
 
 export function currentHostUpdateAllowed(
@@ -407,6 +439,10 @@ export function parseIpRoutes(text: string): HostRoute[] {
   }).filter((row) => row.destination || row.via);
 }
 
+export function parseIpRoutesCombined(ipv4Text: string, ipv6Text: string): HostRoute[] {
+  return [...parseIpRoutes(ipv4Text), ...parseIpRoutes(ipv6Text)];
+}
+
 export interface ResolvConf {
   nameservers: string[];
   search: string[];
@@ -480,6 +516,15 @@ export interface BlockDevice {
   children: BlockDevice[];
 }
 
+function firstMountpoint(node: Record<string, unknown>): string | null {
+  if (typeof node.mountpoint === 'string' && node.mountpoint) return node.mountpoint;
+  if (!Array.isArray(node.mountpoints)) return null;
+  for (const entry of node.mountpoints) {
+    if (typeof entry === 'string' && entry) return entry;
+  }
+  return null;
+}
+
 function mapBlockDevice(node: Record<string, unknown>): BlockDevice {
   const children = Array.isArray(node.children) ? node.children.map((child) => mapBlockDevice(child as Record<string, unknown>)) : [];
   const size = typeof node.size === 'number' ? node.size : typeof node.size === 'string' ? Number(node.size) : null;
@@ -488,7 +533,7 @@ function mapBlockDevice(node: Record<string, unknown>): BlockDevice {
     size: Number.isFinite(size) ? size : null,
     type: String(node.type ?? ''),
     fstype: node.fstype ? String(node.fstype) : null,
-    mountpoint: node.mountpoint ? String(node.mountpoint) : null,
+    mountpoint: firstMountpoint(node),
     children,
   };
 }
