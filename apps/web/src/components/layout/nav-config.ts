@@ -22,6 +22,7 @@ import {
   ShieldCheck,
   BarChart3,
   BellRing,
+  HardDrive,
 } from 'lucide-react';
 
 /** Distinct section-based IA (not sidebar-style “groups”) */
@@ -82,6 +83,7 @@ export const appNavSections: NavSection[] = [
       { path: '/identity', navKey: 'nav.identity', icon: KeyRound },
       { path: '/nodes', navKey: 'nav.nodes', icon: Server },
       { path: '/maintenance', navKey: 'nav.maintenance', icon: Wrench },
+      { path: '/host', navKey: 'nav.host', icon: HardDrive },
       { path: '/snapshots', navKey: 'nav.snapshots', icon: Database },
       { path: '/backup', navKey: 'nav.backup', icon: Database },
       { path: '/jobs', navKey: 'nav.jobs', icon: Activity },
