@@ -28,6 +28,7 @@ import { Route as AuthMaintenanceRouteImport } from './routes/_auth/maintenance'
 import { Route as AuthLogsRouteImport } from './routes/_auth/logs'
 import { Route as AuthJobsRouteImport } from './routes/_auth/jobs'
 import { Route as AuthIdentityRouteImport } from './routes/_auth/identity'
+import { Route as AuthHostRouteImport } from './routes/_auth/host'
 import { Route as AuthHardeningRouteImport } from './routes/_auth/hardening'
 import { Route as AuthFleetAlertsRouteImport } from './routes/_auth/fleet-alerts'
 import { Route as AuthFirewallRouteImport } from './routes/_auth/firewall'
@@ -137,6 +138,11 @@ const AuthIdentityRoute = AuthIdentityRouteImport.update({
   path: '/identity',
   getParentRoute: () => AuthRoute,
 } as any)
+const AuthHostRoute = AuthHostRouteImport.update({
+  id: '/host',
+  path: '/host',
+  getParentRoute: () => AuthRoute,
+} as any)
 const AuthHardeningRoute = AuthHardeningRouteImport.update({
   id: '/hardening',
   path: '/hardening',
@@ -225,6 +231,7 @@ export interface FileRoutesByFullPath {
   '/firewall': typeof AuthFirewallRoute
   '/fleet-alerts': typeof AuthFleetAlertsRoute
   '/hardening': typeof AuthHardeningRoute
+  '/host': typeof AuthHostRoute
   '/identity': typeof AuthIdentityRoute
   '/jobs': typeof AuthJobsRoute
   '/logs': typeof AuthLogsRoute
@@ -259,6 +266,7 @@ export interface FileRoutesByTo {
   '/firewall': typeof AuthFirewallRoute
   '/fleet-alerts': typeof AuthFleetAlertsRoute
   '/hardening': typeof AuthHardeningRoute
+  '/host': typeof AuthHostRoute
   '/identity': typeof AuthIdentityRoute
   '/jobs': typeof AuthJobsRoute
   '/logs': typeof AuthLogsRoute
@@ -295,6 +303,7 @@ export interface FileRoutesById {
   '/_auth/firewall': typeof AuthFirewallRoute
   '/_auth/fleet-alerts': typeof AuthFleetAlertsRoute
   '/_auth/hardening': typeof AuthHardeningRoute
+  '/_auth/host': typeof AuthHostRoute
   '/_auth/identity': typeof AuthIdentityRoute
   '/_auth/jobs': typeof AuthJobsRoute
   '/_auth/logs': typeof AuthLogsRoute
@@ -331,6 +340,7 @@ export interface FileRouteTypes {
     | '/firewall'
     | '/fleet-alerts'
     | '/hardening'
+    | '/host'
     | '/identity'
     | '/jobs'
     | '/logs'
@@ -365,6 +375,7 @@ export interface FileRouteTypes {
     | '/firewall'
     | '/fleet-alerts'
     | '/hardening'
+    | '/host'
     | '/identity'
     | '/jobs'
     | '/logs'
@@ -400,6 +411,7 @@ export interface FileRouteTypes {
     | '/_auth/firewall'
     | '/_auth/fleet-alerts'
     | '/_auth/hardening'
+    | '/_auth/host'
     | '/_auth/identity'
     | '/_auth/jobs'
     | '/_auth/logs'
@@ -559,6 +571,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthIdentityRouteImport
       parentRoute: typeof AuthRoute
     }
+    '/_auth/host': {
+      id: '/_auth/host'
+      path: '/host'
+      fullPath: '/host'
+      preLoaderRoute: typeof AuthHostRouteImport
+      parentRoute: typeof AuthRoute
+    }
     '/_auth/hardening': {
       id: '/_auth/hardening'
       path: '/hardening'
@@ -675,6 +694,7 @@ interface AuthRouteChildren {
   AuthFirewallRoute: typeof AuthFirewallRoute
   AuthFleetAlertsRoute: typeof AuthFleetAlertsRoute
   AuthHardeningRoute: typeof AuthHardeningRoute
+  AuthHostRoute: typeof AuthHostRoute
   AuthIdentityRoute: typeof AuthIdentityRoute
   AuthJobsRoute: typeof AuthJobsRoute
   AuthLogsRoute: typeof AuthLogsRoute
@@ -708,6 +728,7 @@ const AuthRouteChildren: AuthRouteChildren = {
   AuthFirewallRoute: AuthFirewallRoute,
   AuthFleetAlertsRoute: AuthFleetAlertsRoute,
   AuthHardeningRoute: AuthHardeningRoute,
+  AuthHostRoute: AuthHostRoute,
   AuthIdentityRoute: AuthIdentityRoute,
   AuthJobsRoute: AuthJobsRoute,
   AuthLogsRoute: AuthLogsRoute,
