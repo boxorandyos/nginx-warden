@@ -23,7 +23,9 @@ import {
   planRoute,
   planService,
   scheduledUpgradeResult,
+  upgradeFailureMarker,
   upgradeLogFinished,
+  upgradeLogOutcome,
   upgradeRunMarker,
 } from '../host-panel-plan';
 
@@ -201,6 +203,14 @@ describe('host panel planners', () => {
     expect(upgradeLogFinished(`${current}${upgradeRunMarker(runId, 'done')}\n`, runId)).toBe(true);
     expect(upgradeLogFinished(previous, runId)).toBe(false);
     expect(upgradeLogFinished('=== done ===\n', runId)).toBe(false);
+    const failed = `${current}${upgradeFailureMarker(runId, 100)}\n`;
+    expect(upgradeLogFinished(failed, runId)).toBe(false);
+    expect(upgradeLogOutcome(failed, runId)).toEqual({ state: 'failed', exitCode: 100 });
+    expect(upgradeLogOutcome(`${current}${upgradeRunMarker(runId, 'done')}\n`, runId)).toEqual({ state: 'done', exitCode: null });
+    expect(upgradeLogOutcome(`${upgradeFailureMarker('nginx-warden-full-upgrade-19', 1)}\n${current}`, runId)).toEqual({
+      state: 'running',
+      exitCode: null,
+    });
   });
 
   it('reads lsblk mountpoints and fstype from stdout only', () => {

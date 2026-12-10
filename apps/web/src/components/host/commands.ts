@@ -20,6 +20,25 @@ export const APT_UPDATE_COMMAND = 'apt-get update';
 export const APT_CLEAN_COMMAND = 'apt-get clean';
 export const FULL_UPGRADE_COMMAND = `${APT_UPDATE_COMMAND}\n${APT_YES} full-upgrade`;
 
+const UPGRADE_RUN_ID = /^nginx-warden-full-upgrade-\d+$/;
+
+/** Matches upgradeLogOutcome in host-panel-plan.ts. A done line is success. A failed line carries the exit code. */
+export function upgradeLogOutcome(content: string, runId: string): { state: 'running' | 'done' | 'failed'; exitCode: number | null } {
+  if (!UPGRADE_RUN_ID.test(runId)) return { state: 'running', exitCode: null };
+  const doneAt = content.lastIndexOf(`=== done ${runId} ===`);
+  const pattern = new RegExp(`=== failed ${runId} (\\d+) ===`, 'g');
+  let failedAt = -1;
+  let exitCode: number | null = null;
+  for (const match of content.matchAll(pattern)) {
+    if (match.index == null) continue;
+    failedAt = match.index;
+    exitCode = Number(match[1]);
+  }
+  if (failedAt < 0 && doneAt < 0) return { state: 'running', exitCode: null };
+  if (failedAt > doneAt) return { state: 'failed', exitCode };
+  return { state: 'done', exitCode: null };
+}
+
 export function packageCommand(action: 'install' | 'remove', name: string): string {
   return `${APT_YES} ${action} ${name}`;
 }

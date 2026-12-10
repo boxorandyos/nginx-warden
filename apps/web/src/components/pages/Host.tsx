@@ -49,6 +49,7 @@ import {
   packageCommand,
   routeCommand,
   serviceCommand,
+  upgradeLogOutcome,
 } from '@/components/host/commands';
 
 function errorMessage(err: unknown, fallback: string): string {
@@ -83,10 +84,12 @@ function CommandResult({
   result,
   log,
   status,
+  logStatus,
 }: {
   result: HostCommandResult | null;
   log?: string;
   status?: string;
+  logStatus?: string;
 }) {
   const { t } = useTranslation();
   if (!result && !log) return null;
@@ -111,6 +114,7 @@ function CommandResult({
       )}
       {log != null && (
         <div>
+          {logStatus && <p className="text-sm text-muted-foreground">{logStatus}</p>}
           <Label>{t('host.packages.log')}</Label>
           <pre className="mt-1 max-h-64 overflow-auto whitespace-pre-wrap break-all rounded-md border border-border bg-muted/30 p-3 font-mono text-[11px] leading-relaxed">
             {log}
@@ -290,7 +294,8 @@ function PackagesSection() {
   const [result, setResult] = useState<HostCommandResult | null>(null);
   const [pollLog, setPollLog] = useState(false);
   const [upgradeRunId, setUpgradeRunId] = useState<string | null>(null);
-  const [upgradeFinished, setUpgradeFinished] = useState(false);
+  const [upgradeOutcome, setUpgradeOutcome] = useState<'running' | 'done' | 'failed'>('running');
+  const [upgradeExitCode, setUpgradeExitCode] = useState<number | null>(null);
   const apt = useQuery({
     queryKey: ['host', 'apt'],
     queryFn: async () => {
@@ -315,12 +320,19 @@ function PackagesSection() {
     return () => clearTimeout(timer);
   }, [pollLog]);
   useEffect(() => {
-    if (!pollLog || !upgradeRunId || !log.data?.content.includes(`=== done ${upgradeRunId} ===`)) return;
+    if (!pollLog || !upgradeRunId || !log.data) return;
+    const outcome = upgradeLogOutcome(log.data.content, upgradeRunId);
+    if (outcome.state === 'running') return;
     setPollLog(false);
-    setUpgradeFinished(true);
-    queryClient.invalidateQueries({ queryKey: ['host', 'apt'] });
-    toast.success(t('host.ran'));
-  }, [pollLog, upgradeRunId, log.data?.content, queryClient, t]);
+    setUpgradeOutcome(outcome.state);
+    setUpgradeExitCode(outcome.exitCode);
+    if (outcome.state === 'done') {
+      queryClient.invalidateQueries({ queryKey: ['host', 'apt'] });
+      toast.success(t('host.ran'));
+      return;
+    }
+    toast.error(t('host.packages.upgradeFailed', { code: outcome.exitCode ?? '' }));
+  }, [pollLog, upgradeRunId, log.data, queryClient, t]);
 
   const finish = (res: { success: boolean; data?: HostCommandResult; message?: string }, reload?: boolean) => {
     if (!res.success || !res.data) {
@@ -330,14 +342,12 @@ function PackagesSection() {
     setResult(res.data);
     if (res.data.scheduled && res.data.runId) {
       setUpgradeRunId(res.data.runId);
-      setUpgradeFinished(false);
+      setUpgradeOutcome('running');
+      setUpgradeExitCode(null);
       setPollLog(true);
       toast.info(t('host.packages.upgradeRunning'));
       return;
     }
-    setUpgradeRunId(null);
-    setUpgradeFinished(false);
-    setPollLog(false);
     if (reload) queryClient.invalidateQueries({ queryKey: ['host', 'apt'] });
     if (res.data.executed) toast.success(t('host.ran'));
     else toast.info(t('host.planned'));
@@ -378,10 +388,14 @@ function PackagesSection() {
   const holdOk = PACKAGE_NAME.test(holdName.trim());
   const data = apt.data;
   const logText = log.data?.content || (log.data && !log.data.exists ? t('host.packages.logEmpty') : '');
-  const showUpgradeLog = Boolean(result?.scheduled && result.runId);
-  const resultStatus = result?.scheduled
-    ? (upgradeFinished ? t('host.ran') : t('host.packages.upgradeRunning'))
-    : undefined;
+  const showUpgradeLog = Boolean(upgradeRunId);
+  const upgradeStatusText = upgradeOutcome === 'done'
+    ? t('host.ran')
+    : upgradeOutcome === 'failed'
+      ? t('host.packages.upgradeFailed', { code: upgradeExitCode ?? '' })
+      : t('host.packages.upgradeRunning');
+  const resultStatus = result?.scheduled && result.runId === upgradeRunId ? upgradeStatusText : undefined;
+  const logStatus = showUpgradeLog && resultStatus == null ? upgradeStatusText : undefined;
 
   return (
     <Card>
@@ -505,7 +519,7 @@ function PackagesSection() {
             />
           </div>
         </div>
-        <CommandResult result={result} log={showUpgradeLog ? logText : undefined} status={resultStatus} />
+        <CommandResult result={result} log={showUpgradeLog ? logText : undefined} status={resultStatus} logStatus={logStatus} />
       </CardContent>
     </Card>
   );

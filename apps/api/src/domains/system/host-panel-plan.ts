@@ -63,9 +63,41 @@ export function upgradeRunMarker(runId: string, kind: 'start' | 'done'): string 
   return `=== ${kind} ${runId} ===`;
 }
 
-/** True only when this run's done line is in the log. An older run's marker does not count. */
+/** Written only when apt exits non-zero. The done line stays success-only. */
+export function upgradeFailureMarker(runId: string, exitCode: number): string {
+  if (!UPGRADE_RUN_ID.test(runId)) {
+    throw new Error('upgrade run id is invalid');
+  }
+  if (!Number.isInteger(exitCode) || exitCode < 1 || exitCode > 255) {
+    throw new Error('upgrade exit code is invalid');
+  }
+  return `=== failed ${runId} ${exitCode} ===`;
+}
+
+export interface UpgradeLogOutcome {
+  state: 'running' | 'done' | 'failed';
+  exitCode: number | null;
+}
+
+/** The later of this run's done line and failure line wins. Another run's markers do not. */
+export function upgradeLogOutcome(content: string, runId: string): UpgradeLogOutcome {
+  const doneAt = content.lastIndexOf(upgradeRunMarker(runId, 'done'));
+  const pattern = new RegExp(`=== failed ${runId} (\\d+) ===`, 'g');
+  let failedAt = -1;
+  let exitCode: number | null = null;
+  for (const match of content.matchAll(pattern)) {
+    if (match.index == null) continue;
+    failedAt = match.index;
+    exitCode = Number(match[1]);
+  }
+  if (failedAt < 0 && doneAt < 0) return { state: 'running', exitCode: null };
+  if (failedAt > doneAt) return { state: 'failed', exitCode };
+  return { state: 'done', exitCode: null };
+}
+
+/** True only when this run's done line is the latest end marker. A failure line does not count. */
 export function upgradeLogFinished(content: string, runId: string): boolean {
-  return content.includes(upgradeRunMarker(runId, 'done'));
+  return upgradeLogOutcome(content, runId).state === 'done';
 }
 
 export function scheduledUpgradeResult(plan: HostArgvPlan, runId: string): HostCommandResult {

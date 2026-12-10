@@ -9,8 +9,16 @@ if [[ ! "${RUN_ID}" =~ ^nginx-warden-full-upgrade-[0-9]+$ ]]; then
   exit 2
 fi
 echo "=== start ${RUN_ID} ==="
-trap 'echo "=== done ${RUN_ID} ==="' EXIT
+status=0
 echo "=== apt-get update ==="
-apt-get update
-echo "=== apt-get full-upgrade ==="
-apt-get -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold full-upgrade
+apt-get update || status=$?
+if [[ "${status}" -eq 0 ]]; then
+  echo "=== apt-get full-upgrade ==="
+  apt-get -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold full-upgrade || status=$?
+fi
+if [[ "${status}" -eq 0 ]]; then
+  echo "=== done ${RUN_ID} ==="
+else
+  echo "=== failed ${RUN_ID} ${status} ==="
+fi
+exit "${status}"

@@ -1693,6 +1693,7 @@
   "host.packages.log": "Upgrade log",
   "host.packages.logEmpty": "The upgrade log does not exist yet.",
   "host.packages.upgradeRunning": "Full upgrade is running.",
+  "host.packages.upgradeFailed": "Full upgrade failed (exit {{code}}).",
   "host.network.title": "Network",
   "host.network.description": "Link state, addresses, routes, and DNS. Address and route changes last for this boot.",
   "host.network.interfaces": "Interfaces",
