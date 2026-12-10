@@ -23,11 +23,9 @@ export const SYSTEMCTL_LIST_ARGV = [
   '--plain',
   '--no-legend',
 ] as const;
-export const SYSTEMCTL_SHOW_ARGV = [
+const SYSTEMCTL_SHOW_PREFIX = [
   'systemctl',
   'show',
-  '--type=service',
-  '--state=running,failed',
   '--property=Id,Description,ActiveEnterTimestamp',
   '--no-pager',
 ] as const;
@@ -42,6 +40,20 @@ const IFACE_NAME = /^[a-zA-Z0-9._@:-]+$/;
 const DISK_NAME = /^\/dev\/(sd[a-z]|vd[a-z]|xvd[a-z]|nvme[0-9]+n[0-9]+)$/;
 const PARTITION_NUMBER = /^[0-9]{1,3}$/;
 const UNIT_NAME = /^[A-Za-z0-9][A-Za-z0-9:_.@-]{0,200}\.service$/;
+
+/**
+ * systemctl show with no unit names prints manager properties.
+ * Pass the names list-units already returned. An empty list means skip show.
+ */
+export function systemctlShowArgv(units: readonly string[]): string[] | null {
+  const names: string[] = [];
+  for (const unit of units) {
+    if (!UNIT_NAME.test(unit) || names.includes(unit)) continue;
+    names.push(unit);
+  }
+  if (names.length === 0) return null;
+  return [...SYSTEMCTL_SHOW_PREFIX, ...names];
+}
 
 const ENGINE_PACKAGES = new Set(['docker.io', 'docker-ce', 'docker-ce-cli', 'containerd', 'containerd.io']);
 
@@ -357,12 +369,16 @@ export function planService(action: unknown, unit: unknown, allow: boolean): Hos
   return planArgv([['systemctl', action, unit]], allow);
 }
 
-/** Reboot or power off this machine. Argv is systemctl plus one fixed verb. No shell. */
+/**
+ * Queue reboot or poweroff and return before the host stops.
+ * systemd-run --no-block execs systemctl directly. No shell.
+ * A closed gate returns the command and does not spawn.
+ */
 export function planPower(action: unknown, allow: boolean): HostArgvPlan {
   if (action !== 'reboot' && action !== 'poweroff') {
     throw new Error('action must be reboot or poweroff');
   }
-  return planArgv([['systemctl', action]], allow);
+  return planArgv([['systemd-run', '--no-block', 'systemctl', action]], allow);
 }
 
 export interface AptPending {
@@ -649,6 +665,13 @@ export function parseSystemctlShow(text: string): ServiceDetail[] {
     if (unit.endsWith('.service')) rows.push({ unit, description, since });
   }
   return rows;
+}
+
+/** Keep list-units rows when show did not run or failed. */
+export function serviceRows(listedText: string, shownText: string | null): ServiceRow[] {
+  const units = parseSystemctlUnits(listedText);
+  if (shownText == null) return units;
+  return withServiceDetails(units, parseSystemctlShow(shownText));
 }
 
 export function withServiceDetails(units: ServiceRow[], details: ServiceDetail[]): ServiceRow[] {

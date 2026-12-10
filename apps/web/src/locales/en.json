@@ -1702,7 +1702,7 @@
   "host.overview.cpu": "CPU",
   "host.overview.rootFree": "Root filesystem free",
   "host.overview.power": "Power",
-  "host.overview.powerHint": "Reboot runs systemctl reboot. Shut down runs systemctl poweroff. The confirm dialog quotes that command. While host commands are not allowed, the page shows the command as planned and does not run it.",
+  "host.overview.powerHint": "Reboot and shut down are queued with systemd-run --no-block, which runs systemctl reboot or systemctl poweroff and returns before the host stops. The confirm dialog quotes that command. While host commands are not allowed, the page shows the command as planned and does not run it.",
   "host.overview.reboot": "Reboot",
   "host.overview.shutdown": "Shut down",
   "host.packages.title": "Packages",

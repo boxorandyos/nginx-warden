@@ -65,12 +65,12 @@ export function serviceCommand(action: 'start' | 'stop' | 'restart', unit: strin
 }
 
 export function powerCommand(action: 'reboot' | 'poweroff'): string {
-  return `systemctl ${action}`;
+  return `systemd-run --no-block systemctl ${action}`;
 }
 
 /** Matches planPower when the host-update gate is closed. */
 export function plannedPowerCommand(action: 'reboot' | 'poweroff'): string {
-  return `planned: systemctl ${action} (set WARDEN_ALLOW_HOST_UPDATE=1 to run it)`;
+  return `planned: systemd-run --no-block systemctl ${action} (set WARDEN_ALLOW_HOST_UPDATE=1 to run it)`;
 }
 
 function isIpv4(addr: string): boolean {

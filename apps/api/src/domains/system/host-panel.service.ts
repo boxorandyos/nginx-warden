@@ -20,7 +20,6 @@ import {
   IP_ROUTE6_ARGV,
   LSBLK_ARGV,
   SYSTEMCTL_LIST_ARGV,
-  SYSTEMCTL_SHOW_ARGV,
   type AptHistoryRecord,
   type AptPending,
   type BlockDevice,
@@ -44,8 +43,8 @@ import {
   parseLsblk,
   parseResolvConf,
   parseOsReleasePrettyName,
-  parseSystemctlShow,
-  parseSystemctlUnits,
+  serviceRows,
+  systemctlShowArgv,
   planAptClean,
   planAptUpdate,
   planFullUpgrade,
@@ -58,7 +57,6 @@ import {
   planService,
   rootFilesystemBytes,
   scheduledUpgradeResult,
-  withServiceDetails,
   trimHostOutput,
 } from './host-panel-plan';
 
@@ -361,14 +359,19 @@ export interface HostServiceView {
 }
 
 export async function readServices(): Promise<HostServiceView> {
-  const [listed, shown] = await Promise.all([
-    runStdout([...SYSTEMCTL_LIST_ARGV], SHORT_TIMEOUT_MS),
-    runStdout([...SYSTEMCTL_SHOW_ARGV], SHORT_TIMEOUT_MS),
-  ]);
-  return {
-    command: `${SYSTEMCTL_LIST_ARGV.join(' ')}\n${SYSTEMCTL_SHOW_ARGV.join(' ')}`,
-    units: withServiceDetails(parseSystemctlUnits(listed), parseSystemctlShow(shown)),
-  };
+  const listed = await runStdout([...SYSTEMCTL_LIST_ARGV], SHORT_TIMEOUT_MS);
+  const units = serviceRows(listed, null);
+  const showArgv = systemctlShowArgv(units.map((row) => row.unit));
+  const listCommand = SYSTEMCTL_LIST_ARGV.join(' ');
+  if (!showArgv) return { command: listCommand, units };
+  const command = `${listCommand}\n${showArgv.join(' ')}`;
+  try {
+    const shown = await runStdout(showArgv, SHORT_TIMEOUT_MS);
+    return { command, units: serviceRows(listed, shown) };
+  } catch (error) {
+    logger.warn('Host service details were not read', error);
+    return { command, units };
+  }
 }
 
 export async function changePower(action: unknown): Promise<HostCommandResult> {
