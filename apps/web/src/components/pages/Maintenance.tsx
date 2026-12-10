@@ -33,6 +33,10 @@ export default function Maintenance() {
 
   const UPDATE_LOG_INTERVAL_MS = 1000;
   const UPDATE_LOG_POLL_MAX_MS = 45 * 60 * 1000;
+  const NODE_DISK_POLL_MS = 3000;
+  const NODE_DISK_POLL_MAX_MS = 10 * 60 * 1000;
+
+  const [awaitNodeDisk, setAwaitNodeDisk] = useState(false);
 
   const {
     data: updateLogRes,
@@ -150,11 +154,72 @@ export default function Maintenance() {
     queryKey: ['system-config', 'runtimes'],
     queryFn: () => systemConfigService.getRuntimes(),
     enabled: isAdmin,
+    refetchInterval: awaitNodeDisk ? NODE_DISK_POLL_MS : false,
+    refetchIntervalInBackground: false,
   });
+  const nodeReload = runtimes.data?.data?.nodeReload;
+
+  useEffect(() => {
+    if (!awaitNodeDisk) return;
+    if (nodeReload?.targetOnDisk || nodeReload?.reload) setAwaitNodeDisk(false);
+  }, [awaitNodeDisk, nodeReload?.targetOnDisk, nodeReload?.reload]);
+
+  useEffect(() => {
+    if (!awaitNodeDisk) return;
+    const timer = setTimeout(() => setAwaitNodeDisk(false), NODE_DISK_POLL_MAX_MS);
+    return () => clearTimeout(timer);
+  }, [awaitNodeDisk]);
+
   const runtimeMutation = useMutation({
     mutationFn: (component: 'node' | 'postgres') => systemConfigService.runRuntimeUpgrade(component),
-    onSuccess: (res) => {
+    onSuccess: (res, component) => {
       toast.success(res.data?.detail || res.message || t('configuration.runtime.confirm'));
+      if (component !== 'node' || !res.data?.executed) return;
+      const cached = queryClient.getQueryData<Awaited<ReturnType<typeof systemConfigService.getRuntimes>>>([
+        'system-config',
+        'runtimes',
+      ]);
+      const status = cached?.data?.nodeReload;
+      if (!status?.targetOnDisk && !status?.reload) {
+        setAwaitNodeDisk(true);
+        void queryClient.invalidateQueries({ queryKey: ['system-config', 'runtimes'] });
+      }
+    },
+    onError: (err: unknown) => {
+      const msg =
+        err && typeof err === 'object' && 'response' in err
+          ? (err as { response?: { data?: { message?: string } } }).response?.data?.message
+          : undefined;
+      toast.error(msg || t('configuration.systemUpdate.toast.failed'));
+    },
+  });
+
+  const nodeReloadMutation = useMutation({
+    mutationFn: () => systemConfigService.reloadNode(),
+    onSuccess: (res) => {
+      if (!res.success) {
+        toast.error(res.message || t('configuration.systemUpdate.toast.failed'));
+        return;
+      }
+      if (res.data?.scheduled) {
+        toast.success(t('configuration.runtime.reloadScheduled'));
+        queryClient.invalidateQueries({ queryKey: ['system-config', 'system-update-log'] });
+        setPollUpdateLog(true);
+        return;
+      }
+      if (res.data?.reloadSkip === 'current') {
+        toast.info(t('configuration.runtime.reloadCurrent'));
+        return;
+      }
+      if (res.data?.reloadSkip === 'unreadable') {
+        toast.error(t('configuration.runtime.reloadUnreadable'));
+        return;
+      }
+      if (res.data?.reloadSkip === 'unsupported' || res.data?.refused) {
+        toast.error(t('configuration.runtime.reloadRefused'));
+        return;
+      }
+      toast.info(t('configuration.runtime.reloadPlanned'));
     },
     onError: (err: unknown) => {
       const msg =
@@ -326,6 +391,53 @@ export default function Maintenance() {
           <CardDescription>{t('configuration.runtime.description')}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
+          {awaitNodeDisk && !nodeReload?.reload && !nodeReload?.targetOnDisk && (
+            <p className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              {t('configuration.runtime.reloadWaiting')}
+            </p>
+          )}
+          {nodeReload?.reload && (
+            <Alert>
+              <AlertTitle>{t('configuration.runtime.reloadTitle')}</AlertTitle>
+              <AlertDescription className="space-y-3">
+                <p>
+                  {t('configuration.runtime.reloadHint', {
+                    disk: nodeReload.diskVersion ?? '',
+                    process: nodeReload.processVersion,
+                  })}
+                </p>
+                <AlertDialog>
+                  <AlertDialogTrigger asChild>
+                    <Button type="button" disabled={nodeReloadMutation.isPending}>
+                      {nodeReloadMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                      {t('configuration.runtime.reload')}
+                    </Button>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent className="max-w-lg">
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>{t('configuration.runtime.reloadTitle')}</AlertDialogTitle>
+                      <AlertDialogDescription className="text-left">
+                        {t('configuration.runtime.reloadHint', {
+                          disk: nodeReload.diskVersion ?? '',
+                          process: nodeReload.processVersion,
+                        })}
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>{t('configuration.systemUpdate.cancel')}</AlertDialogCancel>
+                      <AlertDialogAction
+                        onClick={() => nodeReloadMutation.mutate()}
+                        disabled={nodeReloadMutation.isPending}
+                      >
+                        {t('configuration.runtime.reload')}
+                      </AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
+              </AlertDescription>
+            </Alert>
+          )}
           {runtimes.data?.data?.components.map((row) => (
             <div key={row.id} className="rounded-md border border-border p-3 text-sm">
               <div className="font-medium">{row.id}</div>

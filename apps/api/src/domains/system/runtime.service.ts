@@ -2,11 +2,24 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { hostUpdateAllowed, webSystemUpdateEnabled } from './maintenance';
-import { describeRuntimes, planRuntime, runtimeTargets, type RuntimeComponent } from './runtime-plan';
+import { readNodeBinaryVersion } from './node-binary';
+import {
+  describeNodeReload,
+  describeRuntimes,
+  planRuntime,
+  runtimeTargets,
+  type RuntimeComponent,
+} from './runtime-plan';
 import { resolveProjectRoot } from './system-update.service';
 
-export function listRuntimes() {
-  return describeRuntimes(process.version);
+export { readNodeBinaryVersion };
+
+export async function listRuntimes() {
+  const diskVersion = await readNodeBinaryVersion();
+  return {
+    components: describeRuntimes(process.version),
+    nodeReload: describeNodeReload(process.version, diskVersion),
+  };
 }
 
 export async function scheduleRuntimeUpgrade(component: string): Promise<{ component: RuntimeComponent; executed: boolean; detail: string }> {

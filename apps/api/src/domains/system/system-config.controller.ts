@@ -5,7 +5,7 @@ import { SystemConfigService } from './system-config.service';
 import { listHostNetworkInterfaceNames } from './network-interfaces.service';
 import { parseMaintenanceKind } from './maintenance';
 import { triggerSlaveUpgrades } from './slave-upgrade.service';
-import { readSystemUpdateLogTail, runGithubUpdateAndInstallScript, runPackageUpdateScript } from './system-update.service';
+import { readSystemUpdateLogTail, runGithubUpdateAndInstallScript, runNodeReloadScript, runPackageUpdateScript } from './system-update.service';
 import { listRuntimes, scheduleRuntimeUpgrade } from './runtime.service';
 import { ResponseUtil } from '../../shared/utils/response.util';
 import { ValidationError, NotFoundError } from '../../shared/errors/app-error';
@@ -112,7 +112,38 @@ export const runSystemUpdate = async (req: AuthRequest, res: Response): Promise<
 
 /** Node and Postgres majors. Admin only. Does not run unless host updates are enabled. */
 export const getRuntimes = async (_req: AuthRequest, res: Response): Promise<void> => {
-  ResponseUtil.success(res, { components: listRuntimes() }, 'Runtimes');
+  try {
+    ResponseUtil.success(res, await listRuntimes(), 'Runtimes');
+  } catch (error: unknown) {
+    logger.error('List runtimes error:', error);
+    ResponseUtil.error(res, 'Failed to read runtimes', 500);
+  }
+};
+
+/** Rebuild and restart on the Node binary on disk. No git pull. Admin only. */
+export const runNodeReload = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const result = await runNodeReloadScript();
+    logger.info('Node reload from UI', {
+      userId: req.user?.userId,
+      scheduled: result.scheduled,
+      logFile: result.logFile,
+    });
+    const message = result.scheduled
+      ? 'Node reload scheduled'
+      : result.reloadSkip === 'unsupported'
+        ? 'Node reload was not run; the Node major on disk is not one this API can run'
+        : result.reloadSkip === 'current'
+          ? 'Node reload was not run; the API process already matches the Node major on disk'
+          : result.reloadSkip === 'unreadable'
+            ? 'Node reload was not run; the Node binary on disk could not be read'
+            : 'Node reload was not run; it is only planned';
+    ResponseUtil.success(res, result, message);
+  } catch (error: unknown) {
+    logger.error('Node reload error:', error);
+    const message = error instanceof Error ? error.message : 'Node reload failed';
+    ResponseUtil.error(res, message, 500);
+  }
 };
 
 export const runRuntimeUpgrade = async (req: AuthRequest, res: Response): Promise<void> => {

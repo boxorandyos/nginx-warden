@@ -6,20 +6,29 @@ Node 24 is the current long-term support release. This API uses Prisma 5, which 
 
 ## Node.js
 
-The API and the admin UI are rebuilt against whatever `node` is on `PATH`.
+The API and the admin UI are rebuilt against whatever `node` is on `PATH`. The process already serving the API keeps the major it started with until it is restarted.
 
 From Fleet → Maintenance, **Move Node to 22** runs:
 
 ```bash
 sudo UPGRADE_NODE_CONFIRM=1 bash scripts/upgrade-node.sh 22
+```
+
+That replaces `/usr/bin/node`. It does not rebuild the app. The Runtime versions card compares `/usr/bin/node` with the Node process serving the API. When the on-disk major is one this API can run (Node 22, the same major **Move Node** installs) and the API process is still on another major, the card shows **Reload to finish the Node move** and **Reload now**. Node 24 and Node 26 do not. Prisma 5 does not run on those majors, and a reload would stop the services before a build that cannot succeed.
+
+After **Move Node to 22** starts, the page polls until the new binary is on disk, then shows that prompt.
+
+**Reload now** runs `scripts/update.sh` in its own systemd unit:
+
+```bash
 sudo bash scripts/update.sh
 ```
 
-The same page's **Copy Postgres to 18** runs `scripts/upgrade-postgres.sh 18`. Host actions stay planned until an admin turns the product update on in Host flags on that page, or allows host commands. Plan only keeps the command planned even when the product flag is on.
+That rebuilds and restarts the services. It does not pull git. The same host-update gate as the other host commands applies: the action stays planned until an admin turns the product update on in Host flags on that page, or allows host commands. Plan only keeps the command planned even when the product flag is on.
 
-`22` is the newest long-term support line this API can run. The script refuses to install an older major than the one already on the machine.
+The same page's **Copy Postgres to 18** runs `scripts/upgrade-postgres.sh 18`.
 
-`update.sh` reinstalls dependencies and restarts the systemd units. Until that rebuild finishes, leave the existing processes running. This script is not invoked by `deploy.sh` or `update.sh`.
+`22` is the newest long-term support line this API can run. The script refuses to install an older major than the one already on the machine. `upgrade-node.sh` is not invoked by `deploy.sh` or `update.sh`. Until the reload finishes, leave the existing processes running.
 
 pnpm stays on the `packageManager` field in `package.json` (`pnpm@8.15.0` today). `deploy.sh` installs that exact version when pnpm is missing or older. Installing a newer pnpm on the server by itself will not match the lockfile. A newer pnpm ships only in a release that updates `packageManager` and `pnpm-lock.yaml` together.
 
@@ -39,7 +48,7 @@ Allowed targets are 16, 17, and 18, and the target must be newer than the runnin
 
 | Piece | Still installed as | How it moves |
 |---|---|---|
-| Node on a new server | 22.x | Fleet → Maintenance, or `scripts/upgrade-node.sh` |
+| Node on a new server | 22.x | Fleet → Maintenance (Move Node to 22, then Reload now), or `scripts/upgrade-node.sh` then `scripts/update.sh` |
 | pnpm | `packageManager` in `package.json` | A release that updates the lockfile |
 | PostgreSQL on a new volume | `postgres:18-alpine` | Fleet → Maintenance copies an older volume forward |
 | Image builds | `node:22-alpine` | `docker build --build-arg NODE_IMAGE=node:24-alpine` once Prisma supports it |

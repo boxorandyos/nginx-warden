@@ -5,6 +5,8 @@ import { spawn } from 'node:child_process';
 import logger from '../../utils/logger';
 import { isGitBranchName, isGitRemoteName } from './host-flags';
 import { HOST_UPDATE_HINT, hostUpdateAllowed, webSystemUpdateEnabled } from './maintenance';
+import { readNodeBinaryVersion } from './node-binary';
+import { nodeMajor, nodeReloadSkip, planNodeReload, type NodeReloadSkip } from './runtime-plan';
 
 /** Same path as scripts/update.sh (LOG_FILE) — shown in API response */
 export const NGINX_WARDEN_UI_UPDATE_LOG = '/var/log/nginx-warden-ui-update.log';
@@ -56,6 +58,12 @@ export type SystemUpdateResult = {
   output: string;
   scheduled: boolean;
   logFile: string;
+  /**
+   * Set only when the on-disk major is one this API cannot run.
+   * A finished move or an unreadable binary uses `reloadSkip` instead.
+   */
+  refused?: boolean;
+  reloadSkip?: NodeReloadSkip;
 };
 
 /**
@@ -224,6 +232,90 @@ export async function runPackageUpdateScript(): Promise<SystemUpdateResult> {
   logger.info('Package update scheduled via systemd-run', { pid: child.pid, unitName, root });
   return {
     output: `Package update scheduled.\nProgress is written to: ${NGINX_WARDEN_UI_UPDATE_LOG}`,
+    scheduled: true,
+    logFile: NGINX_WARDEN_UI_UPDATE_LOG,
+  };
+}
+
+function nodeReloadSkipOutput(reason: NodeReloadSkip, diskVersion: string | null): string {
+  if (reason === 'unsupported') {
+    return `refused: scripts/update.sh (Node ${nodeMajor(diskVersion)} on disk is not a major this API can run)`;
+  }
+  if (reason === 'current') {
+    return 'skipped: scripts/update.sh (the API process already matches the Node major on disk)';
+  }
+  return 'skipped: scripts/update.sh (the Node binary on disk could not be read)';
+}
+
+/**
+ * Rebuild and restart on the Node binary already on disk.
+ * Runs scripts/update.sh in its own systemd unit. Does not pull git.
+ * Only a major Move Node already allows (Node 22 today) can be reloaded onto.
+ * `spawnImpl` is the process starter; tests pass a fake so the host is never touched.
+ */
+export async function runNodeReloadScript(
+  spawnImpl: typeof spawn = spawn,
+  readDisk: () => Promise<string | null> = readNodeBinaryVersion,
+  processVersion: string = process.version,
+): Promise<SystemUpdateResult> {
+  const diskVersion = await readDisk();
+  const skip = nodeReloadSkip(processVersion, diskVersion);
+  if (skip) {
+    return {
+      output: nodeReloadSkipOutput(skip, diskVersion),
+      scheduled: false,
+      refused: skip === 'unsupported',
+      reloadSkip: skip,
+      logFile: NGINX_WARDEN_UI_UPDATE_LOG,
+    };
+  }
+
+  const plan = planNodeReload(hostUpdateAllowed(webSystemUpdateEnabled()));
+  if (!plan.executed) {
+    return {
+      output: `planned: ${plan.detail}`,
+      scheduled: false,
+      logFile: NGINX_WARDEN_UI_UPDATE_LOG,
+    };
+  }
+
+  const root = resolveProjectRoot();
+  const script = path.join(root, 'scripts', 'update.sh');
+  if (!fs.existsSync(script) || !fs.statSync(script).isFile()) {
+    throw new Error(`Update script not found at ${script}. Set NGINX_WARDEN_ROOT to the install directory.`);
+  }
+
+  const scriptAbs = path.resolve(script);
+  const unitName = `nginx-warden-node-reload-${Date.now()}`;
+  const child = spawnImpl(
+    'systemd-run',
+    [
+      `--unit=${unitName}`,
+      '--collect',
+      '--no-block',
+      `-pWorkingDirectory=${root}`,
+      ...systemdRunEnvArgs(process.env),
+      'bash',
+      scriptAbs,
+    ],
+    { detached: true, stdio: 'ignore', env: process.env },
+  );
+  child.on('error', (err: Error) => {
+    logger.error('Failed to start systemd-run for update.sh', err);
+  });
+  child.unref();
+  if (child.pid === undefined) {
+    throw new Error('Could not start Node reload');
+  }
+
+  logger.info('Node reload scheduled via systemd-run', { pid: child.pid, unitName, root });
+  return {
+    output: [
+      'Node reload scheduled as a transient systemd unit (separate cgroup from the API).',
+      'It rebuilds and restarts the services on the Node binary on disk. It does not pull git.',
+      `Progress is written to: ${NGINX_WARDEN_UI_UPDATE_LOG}`,
+      'On the server: sudo tail -f ' + NGINX_WARDEN_UI_UPDATE_LOG,
+    ].join('\n'),
     scheduled: true,
     logFile: NGINX_WARDEN_UI_UPDATE_LOG,
   };

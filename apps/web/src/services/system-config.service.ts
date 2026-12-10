@@ -70,9 +70,30 @@ export const systemConfigService = {
   getRuntimes: async (): Promise<
     ApiResponse<{
       components: Array<{ id: string; current: string; newInstall: string; latestLts: string; note: string; canRun: boolean }>;
+      nodeReload: {
+        reload: boolean;
+        processVersion: string;
+        diskVersion: string | null;
+        targetMajor: number;
+        targetOnDisk: boolean;
+      };
     }>
   > => {
     const response = await api.get('/system-config/runtimes');
+    return response.data;
+  },
+
+  /** Rebuild and restart on the Node binary on disk. Does not pull git. */
+  reloadNode: async (): Promise<
+    ApiResponse<{
+      output: string;
+      scheduled: boolean;
+      logFile: string;
+      refused?: boolean;
+      reloadSkip?: 'unsupported' | 'current' | 'unreadable';
+    }>
+  > => {
+    const response = await api.post('/system-config/node-reload', {}, { timeout: 120_000 });
     return response.data;
   },
 
