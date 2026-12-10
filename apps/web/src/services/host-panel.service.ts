@@ -17,6 +17,12 @@ export interface HostOverview {
   totalMemory: number;
   freeMemory: number;
   uptime: number;
+  hostname?: string;
+  os?: string;
+  kernel?: string;
+  cpuModel?: string;
+  rootFreeBytes?: number | null;
+  rootTotalBytes?: number | null;
 }
 
 export interface AptPending {
@@ -105,6 +111,7 @@ export interface ServiceRow {
   active: string;
   sub: string;
   description: string;
+  since?: string;
 }
 
 export interface HostServiceView {
@@ -151,4 +158,6 @@ export const hostPanelService = {
   getServices: () => get<HostServiceView>('/system-config/host/services'),
   changeService: (action: 'start' | 'stop' | 'restart', unit: string) =>
     post<HostCommandResult>('/system-config/host/service', { action, unit }, 60_000),
+  changePower: (action: 'reboot' | 'poweroff') =>
+    post<HostCommandResult>('/system-config/host/power', { action }, 60_000),
 };

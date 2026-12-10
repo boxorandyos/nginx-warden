@@ -38,6 +38,7 @@ import {
   postHostPartition,
   getHostServices,
   postHostService,
+  postHostPower,
 } from './host-panel.controller';
 
 const router = Router();
@@ -64,6 +65,7 @@ router.get('/host/disks', authorize('admin'), getHostDisks);
 router.post('/host/partition', authorize('admin'), postHostPartition);
 router.get('/host/services', authorize('admin'), getHostServices);
 router.post('/host/service', authorize('admin'), postHostService);
+router.post('/host/power', authorize('admin'), postHostPower);
 router.put('/node-mode', updateNodeMode);
 router.put('/portal-access', authorize('admin'), updatePortalAccessOrigins);
 router.put('/keepalived', authorize('admin'), updateKeepalived);

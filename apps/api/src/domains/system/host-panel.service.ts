@@ -19,6 +19,7 @@ import {
   IP_ROUTE_ARGV,
   IP_ROUTE6_ARGV,
   LSBLK_ARGV,
+  SYSTEMCTL_LIST_ARGV,
   type AptHistoryRecord,
   type AptPending,
   type BlockDevice,
@@ -41,7 +42,9 @@ import {
   parseIpRoutesCombined,
   parseLsblk,
   parseResolvConf,
-  parseSystemctlUnits,
+  parseOsReleasePrettyName,
+  serviceRows,
+  systemctlShowArgv,
   planAptClean,
   planAptUpdate,
   planFullUpgrade,
@@ -49,8 +52,10 @@ import {
   planInterface,
   planPackageAction,
   planPartition,
+  planPower,
   planRoute,
   planService,
+  rootFilesystemBytes,
   scheduledUpgradeResult,
   trimHostOutput,
 } from './host-panel-plan';
@@ -109,6 +114,24 @@ const APT_ENV = { DEBIAN_FRONTEND: 'noninteractive' };
 
 export function readOverview(): HostOverview {
   const [load1, load5, load15] = os.loadavg();
+  let osName = '';
+  try {
+    osName = parseOsReleasePrettyName(fs.readFileSync('/etc/os-release', 'utf8'));
+  } catch (error) {
+    logger.warn('Could not read /etc/os-release', error);
+  }
+  if (!osName) osName = os.type();
+  let root = rootFilesystemBytes(null);
+  try {
+    const stats = fs.statfsSync('/');
+    root = rootFilesystemBytes({
+      bsize: Number(stats.bsize),
+      blocks: Number(stats.blocks),
+      bavail: Number(stats.bavail),
+    });
+  } catch (error) {
+    logger.warn('Could not read free space on /', error);
+  }
   return {
     load1,
     load5,
@@ -116,6 +139,12 @@ export function readOverview(): HostOverview {
     totalMemory: os.totalmem(),
     freeMemory: os.freemem(),
     uptime: os.uptime(),
+    hostname: os.hostname(),
+    os: osName,
+    kernel: os.release(),
+    cpuModel: os.cpus()[0]?.model?.trim() ?? '',
+    rootFreeBytes: root.rootFreeBytes,
+    rootTotalBytes: root.rootTotalBytes,
   };
 }
 
@@ -330,14 +359,24 @@ export interface HostServiceView {
 }
 
 export async function readServices(): Promise<HostServiceView> {
-  const output = await runArgv(
-    ['systemctl', 'list-units', '--type=service', '--state=running,failed', '--no-pager', '--plain', '--no-legend'],
-    SHORT_TIMEOUT_MS,
-  );
-  return {
-    command: 'systemctl list-units --type=service --state=running,failed --no-pager --plain --no-legend',
-    units: parseSystemctlUnits(output),
-  };
+  const listed = await runStdout([...SYSTEMCTL_LIST_ARGV], SHORT_TIMEOUT_MS);
+  const units = serviceRows(listed, null);
+  const showArgv = systemctlShowArgv(units.map((row) => row.unit));
+  const listCommand = SYSTEMCTL_LIST_ARGV.join(' ');
+  if (!showArgv) return { command: listCommand, units };
+  const command = `${listCommand}\n${showArgv.join(' ')}`;
+  try {
+    const shown = await runStdout(showArgv, SHORT_TIMEOUT_MS);
+    return { command, units: serviceRows(listed, shown) };
+  } catch (error) {
+    logger.warn('Host service details were not read', error);
+    return { command, units };
+  }
+}
+
+export async function changePower(action: unknown): Promise<HostCommandResult> {
+  const plan = asValidation(() => planPower(action, currentHostUpdateAllowed()));
+  return runPlan(plan, SHORT_TIMEOUT_MS);
 }
 
 export async function changeService(action: unknown, unit: unknown): Promise<HostCommandResult> {

@@ -24,6 +24,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { toast } from 'sonner';
 import { systemConfigService } from '@/services/system-config.service';
+import { unwrapHostFlags } from '@/components/maintenance/host-flags-view';
 import {
   hostPanelService,
   type BlockDevice,
@@ -47,6 +48,8 @@ import {
   isPartition,
   isPowerControl,
   packageCommand,
+  plannedPowerCommand,
+  powerCommand,
   routeCommand,
   serviceCommand,
   upgradeLogOutcome,
@@ -130,19 +133,21 @@ function ConfirmButton({
   command,
   disabled,
   pending,
+  variant = 'outline',
   onConfirm,
 }: {
   label: string;
   command: string;
   disabled?: boolean;
   pending?: boolean;
+  variant?: 'outline' | 'destructive';
   onConfirm: () => void;
 }) {
   const { t } = useTranslation();
   return (
     <AlertDialog>
       <AlertDialogTrigger asChild>
-        <Button type="button" variant="outline" disabled={disabled || pending}>
+        <Button type="button" variant={variant} disabled={disabled || pending}>
           {pending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
           {label}
         </Button>
@@ -196,10 +201,14 @@ export default function Host() {
   const isAdmin = user?.role === 'admin';
   const flags = useQuery({
     queryKey: ['system-config', 'host-flags'],
-    queryFn: () => systemConfigService.getHostFlags(),
+    queryFn: async () => {
+      const res = await systemConfigService.getHostFlags();
+      if (!res.success || !res.data) throw new Error(res.message || 'Failed to load host flags');
+      return res.data;
+    },
     enabled: isAdmin,
   });
-  const gate = hostCommandsWillRun(flags.data?.data?.effective);
+  const gate = hostCommandsWillRun(unwrapHostFlags(flags.data)?.effective);
 
   if (!isAdmin) {
     return (
@@ -231,7 +240,7 @@ export default function Host() {
           </Link>
         </AlertDescription>
       </Alert>
-      <OverviewSection />
+      <OverviewSection commandsAllowed={gate} />
       <PackagesSection />
       <NetworkSection />
       <DisksSection />
@@ -240,8 +249,13 @@ export default function Host() {
   );
 }
 
-function OverviewSection() {
+function loadText(value: number | undefined): string {
+  return typeof value === 'number' && Number.isFinite(value) ? value.toFixed(2) : '—';
+}
+
+function OverviewSection({ commandsAllowed }: { commandsAllowed: boolean | null }) {
   const { t } = useTranslation();
+  const [result, setResult] = useState<HostCommandResult | null>(null);
   const overview = useQuery({
     queryKey: ['host', 'overview'],
     queryFn: async () => {
@@ -250,23 +264,66 @@ function OverviewSection() {
       return res.data;
     },
   });
+  const power = useMutation({
+    mutationFn: (action: 'reboot' | 'poweroff') => hostPanelService.changePower(action),
+    onSuccess: (res, action) => {
+      if (!res.success || !res.data) {
+        toast.error(res.message || t('host.loadFailed'));
+        return;
+      }
+      setResult(res.data.command ? res.data : { ...res.data, command: powerCommand(action) });
+      toast[res.data.executed ? 'success' : 'info'](res.data.executed ? t('host.ran') : t('host.planned'));
+    },
+    onError: (err, action) => {
+      const output = errorMessage(err, t('host.loadFailed'));
+      setResult({ command: powerCommand(action), executed: false, output });
+      toast.error(output);
+    },
+  });
   const data = overview.data;
-  const used = data ? data.totalMemory - data.freeMemory : 0;
+  const used = data && typeof data.totalMemory === 'number' && typeof data.freeMemory === 'number'
+    ? data.totalMemory - data.freeMemory
+    : 0;
+  const rootFree = data?.rootFreeBytes;
+  const rootTotal = data?.rootTotalBytes;
   return (
     <Card>
       <CardHeader>
         <CardTitle>{t('host.overview.title')}</CardTitle>
         <CardDescription>{t('host.overview.description')}</CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="space-y-4">
         {overview.isLoading && <p className="text-sm text-muted-foreground">{t('host.loading')}</p>}
         {overview.isError && <p className="text-sm text-muted-foreground">{t('host.loadFailed')}</p>}
         {data && (
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="rounded-md border border-border p-3">
+              <div className="text-sm text-muted-foreground">{t('host.overview.hostname')}</div>
+              <div className="mt-1 font-medium break-all">{data.hostname || '—'}</div>
+            </div>
+            <div className="rounded-md border border-border p-3">
+              <div className="text-sm text-muted-foreground">{t('host.overview.os')}</div>
+              <div className="mt-1 font-medium">{data.os || '—'}</div>
+            </div>
+            <div className="rounded-md border border-border p-3">
+              <div className="text-sm text-muted-foreground">{t('host.overview.kernel')}</div>
+              <div className="mt-1 font-medium">{data.kernel || '—'}</div>
+            </div>
+            <div className="rounded-md border border-border p-3 sm:col-span-2 lg:col-span-3">
+              <div className="text-sm text-muted-foreground">{t('host.overview.cpu')}</div>
+              <div className="mt-1 font-medium break-words">{data.cpuModel || '—'}</div>
+            </div>
+            <div className="rounded-md border border-border bg-muted/40 p-3 sm:col-span-2">
+              <div className="text-sm text-muted-foreground">{t('host.overview.rootFree')}</div>
+              <div className="mt-1 text-lg font-medium">
+                {typeof rootFree === 'number' ? formatBytes(rootFree) : '—'}
+                {typeof rootTotal === 'number' ? ` / ${formatBytes(rootTotal)}` : ''}
+              </div>
+            </div>
             <div className="rounded-md border border-border p-3">
               <div className="text-sm text-muted-foreground">{t('host.overview.load')}</div>
               <div className="mt-1 font-medium">
-                {data.load1.toFixed(2)} {data.load5.toFixed(2)} {data.load15.toFixed(2)}
+                {loadText(data.load1)} {loadText(data.load5)} {loadText(data.load15)}
               </div>
             </div>
             <div className="rounded-md border border-border p-3">
@@ -277,10 +334,37 @@ function OverviewSection() {
             </div>
             <div className="rounded-md border border-border p-3">
               <div className="text-sm text-muted-foreground">{t('host.overview.uptime')}</div>
-              <div className="mt-1 font-medium">{formatUptime(data.uptime)}</div>
+              <div className="mt-1 font-medium">{typeof data.uptime === 'number' ? formatUptime(data.uptime) : '—'}</div>
             </div>
           </div>
         )}
+        <div className="space-y-2">
+          <div className="text-sm font-medium">{t('host.overview.power')}</div>
+          <p className="text-xs text-muted-foreground">{t('host.overview.powerHint')}</p>
+          {commandsAllowed === false && (
+            <pre className="whitespace-pre-wrap break-all rounded-md border border-border bg-muted/30 p-3 font-mono text-[11px] leading-relaxed">
+              {plannedPowerCommand('reboot')}
+              {'\n'}
+              {plannedPowerCommand('poweroff')}
+            </pre>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <ConfirmButton
+              label={t('host.overview.reboot')}
+              command={powerCommand('reboot')}
+              pending={power.isPending}
+              onConfirm={() => power.mutate('reboot')}
+            />
+            <ConfirmButton
+              label={t('host.overview.shutdown')}
+              command={powerCommand('poweroff')}
+              variant="destructive"
+              pending={power.isPending}
+              onConfirm={() => power.mutate('poweroff')}
+            />
+          </div>
+          <CommandResult result={result} />
+        </div>
       </CardContent>
     </Card>
   );
@@ -601,7 +685,16 @@ function NetworkSection() {
                   <TableCell>{row.operstate}{row.mtu != null ? ` · mtu ${row.mtu}` : ''}</TableCell>
                   <TableCell className="font-mono text-xs">{row.mac}</TableCell>
                   <TableCell className="font-mono text-xs">
-                    {row.addresses.map((addr) => `${addr.local}${addr.prefixlen != null ? `/${addr.prefixlen}` : ''} (${addr.family} ${addr.scope})`).join(', ') || '—'}
+                    {(row.addresses ?? []).length === 0
+                      ? '—'
+                      : (row.addresses ?? []).map((addr) => (
+                          <div key={`${addr.family}-${addr.local}-${addr.prefixlen ?? ''}-${addr.scope ?? ''}`}>
+                            {addr.local}{addr.prefixlen != null ? `/${addr.prefixlen}` : ''}
+                            <span className="text-muted-foreground">
+                              {' '}{addr.family || '—'} {t('host.network.scope')} {addr.scope || '—'}
+                            </span>
+                          </div>
+                        ))}
                   </TableCell>
                 </TableRow>
               ))}
@@ -875,6 +968,7 @@ function ServicesSection() {
               <TableHead>{t('host.services.active')}</TableHead>
               <TableHead>{t('host.services.sub')}</TableHead>
               <TableHead>{t('host.services.descriptionColumn')}</TableHead>
+              <TableHead>{t('host.services.since')}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -883,12 +977,13 @@ function ServicesSection() {
                 <TableCell className="font-mono text-xs">{row.unit}</TableCell>
                 <TableCell>{row.active}</TableCell>
                 <TableCell>{row.sub}</TableCell>
-                <TableCell>{row.description}</TableCell>
+                <TableCell>{row.description || '—'}</TableCell>
+                <TableCell>{row.since || '—'}</TableCell>
               </TableRow>
             ))}
             {data && data.units.length === 0 && (
               <TableRow>
-                <TableCell colSpan={4} className="text-muted-foreground">{t('host.services.none')}</TableCell>
+                <TableCell colSpan={5} className="text-muted-foreground">{t('host.services.none')}</TableCell>
               </TableRow>
             )}
           </TableBody>
