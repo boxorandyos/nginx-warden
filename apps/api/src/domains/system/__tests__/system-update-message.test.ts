@@ -1,12 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Response } from 'express';
 
-const { runGithubUpdateAndInstallScript } = vi.hoisted(() => ({
+const { runGithubUpdateAndInstallScript, runNodeReloadScript } = vi.hoisted(() => ({
   runGithubUpdateAndInstallScript: vi.fn(),
+  runNodeReloadScript: vi.fn(),
 }));
 
 vi.mock('../system-update.service', () => ({
   runGithubUpdateAndInstallScript,
+  runNodeReloadScript,
   runPackageUpdateScript: vi.fn(),
   readSystemUpdateLogTail: vi.fn(),
 }));
@@ -31,7 +33,7 @@ vi.mock('../../../utils/logger', () => ({
   },
 }));
 
-import { runSystemUpdate } from '../system-config.controller';
+import { runNodeReload, runSystemUpdate } from '../system-config.controller';
 
 function mockRes(): Response & { json: ReturnType<typeof vi.fn>; status: ReturnType<typeof vi.fn> } {
   const json = vi.fn();
@@ -82,6 +84,50 @@ describe('runSystemUpdate message', () => {
       success: true,
       data,
       message: 'System update scheduled',
+    });
+  });
+});
+
+describe('runNodeReload message', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('says the reload was not run when it stays planned', async () => {
+    const data = {
+      output: 'planned: scripts/update.sh (set WARDEN_ALLOW_HOST_UPDATE=1 to run it)',
+      scheduled: false,
+      logFile: '/var/log/nginx-warden-ui-update.log',
+    };
+    runNodeReloadScript.mockResolvedValue(data);
+
+    const res = mockRes();
+    await runNodeReload({ user: { userId: 'admin' } } as never, res);
+
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(res.json).toHaveBeenCalledWith({
+      success: true,
+      data,
+      message: 'Node reload was not run; it is only planned',
+    });
+    expect(res.json.mock.calls[0][0].message).not.toMatch(/scheduled|completed/i);
+  });
+
+  it('says the reload was scheduled only after update.sh is started', async () => {
+    const data = {
+      output: 'Node reload scheduled as a transient systemd unit.',
+      scheduled: true,
+      logFile: '/var/log/nginx-warden-ui-update.log',
+    };
+    runNodeReloadScript.mockResolvedValue(data);
+
+    const res = mockRes();
+    await runNodeReload({ user: { userId: 'admin' } } as never, res);
+
+    expect(res.json).toHaveBeenCalledWith({
+      success: true,
+      data,
+      message: 'Node reload scheduled',
     });
   });
 });

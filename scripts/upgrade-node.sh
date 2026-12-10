@@ -46,5 +46,6 @@ apt-get install -y nodejs
 hash -r || true
 echo "Node is now $(node -v)."
 echo "Rebuild and restart before serving traffic: sudo bash scripts/update.sh"
-echo "update.sh fast-forwards git, reinstalls dependencies, and restarts the systemd units."
+echo "update.sh reinstalls dependencies, rebuilds, and restarts the systemd units. It does not pull git."
+echo "Fleet → Maintenance shows Reload now once /usr/bin/node and the API process differ by major."
 echo "To return to the previous major, install it from NodeSource again. This script will not downgrade."

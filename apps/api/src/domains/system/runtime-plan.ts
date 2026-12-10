@@ -1,4 +1,9 @@
+import { HOST_UPDATE_HINT } from './maintenance';
+
 export type RuntimeComponent = 'node' | 'postgres';
+
+/** NodeSource installs this path. The API process keeps the major it started with. */
+export const NODE_BINARY_PATH = '/usr/bin/node';
 
 export interface RuntimeTarget {
   script: string;
@@ -48,6 +53,56 @@ export function describeRuntimes(nodeVersion: string): RuntimeRow[] {
       canRun: false,
     },
   ];
+}
+
+export interface NodeReloadStatus {
+  /** True when /usr/bin/node and the API process are different majors. */
+  reload: boolean;
+  processVersion: string;
+  diskVersion: string | null;
+  /** Major that Move Node installs. */
+  targetMajor: number;
+  /** True once the binary on disk is already that major. */
+  targetOnDisk: boolean;
+}
+
+export function nodeMajor(version: string | null | undefined): number | null {
+  if (!version) return null;
+  const match = /^v?(\d+)/.exec(version.trim());
+  if (!match) return null;
+  const major = Number(match[1]);
+  return Number.isInteger(major) ? major : null;
+}
+
+export function nodeReloadNeeded(processVersion: string, diskVersion: string | null | undefined): boolean {
+  const running = nodeMajor(processVersion);
+  const disk = nodeMajor(diskVersion);
+  if (running === null || disk === null) return false;
+  return running !== disk;
+}
+
+export function describeNodeReload(
+  processVersion: string,
+  diskVersion: string | null,
+  targetMajor = Number(runtimeTargets.node.args[0]),
+): NodeReloadStatus {
+  const disk = nodeMajor(diskVersion);
+  return {
+    reload: nodeReloadNeeded(processVersion, diskVersion),
+    processVersion,
+    diskVersion,
+    targetMajor,
+    targetOnDisk: disk !== null && disk === targetMajor,
+  };
+}
+
+/** Rebuild and restart on the Node binary already on disk. Does not pull git. */
+export function planNodeReload(allow: boolean): { executed: boolean; detail: string } {
+  const command = 'scripts/update.sh';
+  if (!allow) {
+    return { executed: false, detail: `${command} (${HOST_UPDATE_HINT})` };
+  }
+  return { executed: true, detail: `scheduled: ${command}` };
 }
 
 export function planRuntime(component: string, allow: boolean): { component: RuntimeComponent; executed: boolean; detail: string } {

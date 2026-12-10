@@ -1,0 +1,108 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { readNodeBinaryVersion } from '../runtime.service';
+import { runNodeReloadScript } from '../system-update.service';
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../../../');
+
+const envKeys = ['ENABLE_WEB_SYSTEM_UPDATE', 'WARDEN_ALLOW_HOST_UPDATE', 'NGINX_WARDEN_ROOT', 'NGINX_WARDEN_HOME'] as const;
+const originalEnv = Object.fromEntries(envKeys.map((key) => [key, process.env[key]]));
+
+function restoreEnv(): void {
+  for (const key of envKeys) {
+    const value = originalEnv[key];
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+}
+
+function setEnv(values: Partial<Record<(typeof envKeys)[number], string | undefined>>): void {
+  for (const [key, value] of Object.entries(values)) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+}
+
+function fakeSpawn() {
+  const child = { pid: 5150, on: vi.fn(), unref: vi.fn() };
+  const spawnImpl = vi.fn(() => child) as unknown as typeof spawn;
+  return { spawnImpl, child };
+}
+
+describe('node reload script', () => {
+  afterEach(() => {
+    restoreEnv();
+  });
+
+  it('reads the version from a node binary and ignores a missing one', async () => {
+    await expect(readNodeBinaryVersion(process.execPath)).resolves.toBe(process.version);
+    await expect(readNodeBinaryVersion('/tmp/nginx-warden-missing-node')).resolves.toBeNull();
+  });
+
+  it('does not start update.sh when host updates are only planned', async () => {
+    const { spawnImpl } = fakeSpawn();
+    setEnv({
+      NGINX_WARDEN_ROOT: '/tmp/nginx-warden-not-an-install',
+      ENABLE_WEB_SYSTEM_UPDATE: '1',
+      WARDEN_ALLOW_HOST_UPDATE: '0',
+    });
+
+    const result = await runNodeReloadScript(spawnImpl);
+
+    expect(result.scheduled).toBe(false);
+    expect(result.output).toBe('planned: scripts/update.sh (set WARDEN_ALLOW_HOST_UPDATE=1 to run it)');
+    expect(spawnImpl).not.toHaveBeenCalled();
+  });
+
+  it('stays planned when the product flag is off', async () => {
+    const { spawnImpl } = fakeSpawn();
+    setEnv({ ENABLE_WEB_SYSTEM_UPDATE: undefined, WARDEN_ALLOW_HOST_UPDATE: undefined });
+
+    const result = await runNodeReloadScript(spawnImpl);
+
+    expect(result.scheduled).toBe(false);
+    expect(result.output).toContain('scripts/update.sh');
+    expect(spawnImpl).not.toHaveBeenCalled();
+  });
+
+  it('runs scripts/update.sh in its own unit and does not pull git', async () => {
+    expect(fs.existsSync(path.join(repoRoot, 'scripts', 'update.sh'))).toBe(true);
+    const { spawnImpl } = fakeSpawn();
+    setEnv({
+      NGINX_WARDEN_ROOT: repoRoot,
+      NGINX_WARDEN_HOME: undefined,
+      ENABLE_WEB_SYSTEM_UPDATE: '1',
+      WARDEN_ALLOW_HOST_UPDATE: undefined,
+    });
+
+    const result = await runNodeReloadScript(spawnImpl);
+
+    expect(result.scheduled).toBe(true);
+    expect(result.output).toContain('does not pull git');
+    expect(spawnImpl).toHaveBeenCalledTimes(1);
+    const call = (spawnImpl as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
+    expect(call[0]).toBe('systemd-run');
+    const args = call[1] as string[];
+    expect(args[0]).toMatch(/^--unit=nginx-warden-node-reload-\d+$/);
+    expect(args).toEqual(expect.arrayContaining(['--collect', '--no-block', `-pWorkingDirectory=${repoRoot}`]));
+    const bashAt = args.indexOf('bash');
+    expect(args.slice(bashAt)).toEqual(['bash', path.join(repoRoot, 'scripts', 'update.sh')]);
+    expect(args.join('\n')).not.toContain('apply-update-from-remote');
+    expect(args.slice(bashAt).join(' ')).not.toMatch(/\bgit\b/);
+  });
+
+  it('does not spawn when the update script is missing', async () => {
+    const { spawnImpl } = fakeSpawn();
+    setEnv({
+      NGINX_WARDEN_ROOT: '/tmp/nginx-warden-not-an-install',
+      NGINX_WARDEN_HOME: undefined,
+      WARDEN_ALLOW_HOST_UPDATE: '1',
+    });
+
+    await expect(runNodeReloadScript(spawnImpl)).rejects.toThrow(/update\.sh/);
+    expect(spawnImpl).not.toHaveBeenCalled();
+  });
+});

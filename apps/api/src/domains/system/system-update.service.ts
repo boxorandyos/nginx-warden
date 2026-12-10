@@ -5,6 +5,7 @@ import { spawn } from 'node:child_process';
 import logger from '../../utils/logger';
 import { isGitBranchName, isGitRemoteName } from './host-flags';
 import { HOST_UPDATE_HINT, hostUpdateAllowed, webSystemUpdateEnabled } from './maintenance';
+import { planNodeReload } from './runtime-plan';
 
 /** Same path as scripts/update.sh (LOG_FILE) — shown in API response */
 export const NGINX_WARDEN_UI_UPDATE_LOG = '/var/log/nginx-warden-ui-update.log';
@@ -224,6 +225,63 @@ export async function runPackageUpdateScript(): Promise<SystemUpdateResult> {
   logger.info('Package update scheduled via systemd-run', { pid: child.pid, unitName, root });
   return {
     output: `Package update scheduled.\nProgress is written to: ${NGINX_WARDEN_UI_UPDATE_LOG}`,
+    scheduled: true,
+    logFile: NGINX_WARDEN_UI_UPDATE_LOG,
+  };
+}
+
+/**
+ * Rebuild and restart on the Node binary already on disk.
+ * Runs scripts/update.sh in its own systemd unit. Does not pull git.
+ * `spawnImpl` is the process starter; tests pass a fake so the host is never touched.
+ */
+export async function runNodeReloadScript(spawnImpl: typeof spawn = spawn): Promise<SystemUpdateResult> {
+  const plan = planNodeReload(hostUpdateAllowed(webSystemUpdateEnabled()));
+  if (!plan.executed) {
+    return {
+      output: `planned: ${plan.detail}`,
+      scheduled: false,
+      logFile: NGINX_WARDEN_UI_UPDATE_LOG,
+    };
+  }
+
+  const root = resolveProjectRoot();
+  const script = path.join(root, 'scripts', 'update.sh');
+  if (!fs.existsSync(script) || !fs.statSync(script).isFile()) {
+    throw new Error(`Update script not found at ${script}. Set NGINX_WARDEN_ROOT to the install directory.`);
+  }
+
+  const scriptAbs = path.resolve(script);
+  const unitName = `nginx-warden-node-reload-${Date.now()}`;
+  const child = spawnImpl(
+    'systemd-run',
+    [
+      `--unit=${unitName}`,
+      '--collect',
+      '--no-block',
+      `-pWorkingDirectory=${root}`,
+      ...systemdRunEnvArgs(process.env),
+      'bash',
+      scriptAbs,
+    ],
+    { detached: true, stdio: 'ignore', env: process.env },
+  );
+  child.on('error', (err: Error) => {
+    logger.error('Failed to start systemd-run for update.sh', err);
+  });
+  child.unref();
+  if (child.pid === undefined) {
+    throw new Error('Could not start Node reload');
+  }
+
+  logger.info('Node reload scheduled via systemd-run', { pid: child.pid, unitName, root });
+  return {
+    output: [
+      'Node reload scheduled as a transient systemd unit (separate cgroup from the API).',
+      'It rebuilds and restarts the services on the Node binary on disk. It does not pull git.',
+      `Progress is written to: ${NGINX_WARDEN_UI_UPDATE_LOG}`,
+      'On the server: sudo tail -f ' + NGINX_WARDEN_UI_UPDATE_LOG,
+    ].join('\n'),
     scheduled: true,
     logFile: NGINX_WARDEN_UI_UPDATE_LOG,
   };
