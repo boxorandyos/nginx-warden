@@ -20,12 +20,16 @@ describe('runtime upgrades', () => {
     expect(() => planRuntime('redis', true)).toThrow(/component/);
   });
 
-  it('asks for a reload only when the on-disk major differs from the API process', () => {
+  it('asks for a reload only when the on-disk major is one this API can run', () => {
     expect(nodeReloadNeeded('v20.19.0', 'v22.14.0')).toBe(true);
+    expect(nodeReloadNeeded('v24.11.0', 'v22.14.0')).toBe(true);
     expect(nodeReloadNeeded('v22.14.0', 'v22.21.0')).toBe(false);
     expect(nodeReloadNeeded('v22.14.0', 'v22.14.0')).toBe(false);
     expect(nodeReloadNeeded('v22.14.0', null)).toBe(false);
     expect(nodeReloadNeeded('v22.14.0', 'not-a-version')).toBe(false);
+    expect(nodeReloadNeeded('v18.20.0', 'v20.11.0')).toBe(false);
+    expect(nodeReloadNeeded('v20.19.0', 'v24.1.0')).toBe(false);
+    expect(nodeReloadNeeded('v22.14.0', 'v26.0.0')).toBe(false);
     expect(describeNodeReload('v20.19.0', 'v22.14.0')).toEqual({
       reload: true,
       processVersion: 'v20.19.0',
@@ -34,7 +38,8 @@ describe('runtime upgrades', () => {
       targetOnDisk: true,
     });
     expect(describeNodeReload('v20.19.0', 'v20.11.0')).toMatchObject({ reload: false, targetOnDisk: false });
-    expect(describeNodeReload('v20.19.0', 'v24.1.0')).toMatchObject({ reload: true, targetOnDisk: false });
+    expect(describeNodeReload('v20.19.0', 'v24.1.0')).toMatchObject({ reload: false, targetOnDisk: false });
+    expect(describeNodeReload('v22.14.0', 'v26.0.0')).toMatchObject({ reload: false, targetOnDisk: false });
     expect(describeNodeReload('v22.11.0', null)).toMatchObject({ reload: false, targetOnDisk: false, diskVersion: null });
   });
 

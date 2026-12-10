@@ -5,7 +5,8 @@ import { spawn } from 'node:child_process';
 import logger from '../../utils/logger';
 import { isGitBranchName, isGitRemoteName } from './host-flags';
 import { HOST_UPDATE_HINT, hostUpdateAllowed, webSystemUpdateEnabled } from './maintenance';
-import { planNodeReload } from './runtime-plan';
+import { readNodeBinaryVersion } from './node-binary';
+import { nodeMajor, nodeReloadNeeded, planNodeReload, supportedNodeMajors } from './runtime-plan';
 
 /** Same path as scripts/update.sh (LOG_FILE) — shown in API response */
 export const NGINX_WARDEN_UI_UPDATE_LOG = '/var/log/nginx-warden-ui-update.log';
@@ -57,6 +58,8 @@ export type SystemUpdateResult = {
   output: string;
   scheduled: boolean;
   logFile: string;
+  /** Set when the Node on disk is not a major this API can reload onto. */
+  refused?: boolean;
 };
 
 /**
@@ -230,12 +233,35 @@ export async function runPackageUpdateScript(): Promise<SystemUpdateResult> {
   };
 }
 
+function nodeReloadRefusal(diskVersion: string | null): string {
+  const disk = nodeMajor(diskVersion);
+  if (disk !== null && !supportedNodeMajors().includes(disk)) {
+    return `refused: scripts/update.sh (Node ${disk} on disk is not a major this API can run)`;
+  }
+  return 'refused: scripts/update.sh (no Node reload is needed)';
+}
+
 /**
  * Rebuild and restart on the Node binary already on disk.
  * Runs scripts/update.sh in its own systemd unit. Does not pull git.
+ * Only a major Move Node already allows (Node 22 today) can be reloaded onto.
  * `spawnImpl` is the process starter; tests pass a fake so the host is never touched.
  */
-export async function runNodeReloadScript(spawnImpl: typeof spawn = spawn): Promise<SystemUpdateResult> {
+export async function runNodeReloadScript(
+  spawnImpl: typeof spawn = spawn,
+  readDisk: () => Promise<string | null> = readNodeBinaryVersion,
+  processVersion: string = process.version,
+): Promise<SystemUpdateResult> {
+  const diskVersion = await readDisk();
+  if (!nodeReloadNeeded(processVersion, diskVersion)) {
+    return {
+      output: nodeReloadRefusal(diskVersion),
+      scheduled: false,
+      refused: true,
+      logFile: NGINX_WARDEN_UI_UPDATE_LOG,
+    };
+  }
+
   const plan = planNodeReload(hostUpdateAllowed(webSystemUpdateEnabled()));
   if (!plan.executed) {
     return {

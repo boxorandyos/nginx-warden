@@ -55,8 +55,13 @@ export function describeRuntimes(nodeVersion: string): RuntimeRow[] {
   ];
 }
 
+/** Majors Move Node installs. Prisma 5 in this API runs on these and not on Node 24 or 26. */
+export function supportedNodeMajors(): number[] {
+  return runtimeTargets.node.args.map((arg) => Number(arg)).filter((major) => Number.isInteger(major));
+}
+
 export interface NodeReloadStatus {
-  /** True when /usr/bin/node and the API process are different majors. */
+  /** True when the on-disk major is one this API can run and the process is on another major. */
   reload: boolean;
   processVersion: string;
   diskVersion: string | null;
@@ -77,8 +82,8 @@ export function nodeMajor(version: string | null | undefined): number | null {
 export function nodeReloadNeeded(processVersion: string, diskVersion: string | null | undefined): boolean {
   const running = nodeMajor(processVersion);
   const disk = nodeMajor(diskVersion);
-  if (running === null || disk === null) return false;
-  return running !== disk;
+  if (running === null || disk === null || running === disk) return false;
+  return supportedNodeMajors().includes(disk);
 }
 
 export function describeNodeReload(

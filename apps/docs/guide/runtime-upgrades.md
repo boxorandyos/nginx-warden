@@ -14,7 +14,7 @@ From Fleet → Maintenance, **Move Node to 22** runs:
 sudo UPGRADE_NODE_CONFIRM=1 bash scripts/upgrade-node.sh 22
 ```
 
-That replaces `/usr/bin/node`. It does not rebuild the app. The Runtime versions card compares `/usr/bin/node` with the Node process serving the API. When those majors differ, the card shows **Reload to finish the Node move** and **Reload now**.
+That replaces `/usr/bin/node`. It does not rebuild the app. The Runtime versions card compares `/usr/bin/node` with the Node process serving the API. When the on-disk major is one this API can run (Node 22, the same major **Move Node** installs) and the API process is still on another major, the card shows **Reload to finish the Node move** and **Reload now**. Node 24 and Node 26 do not. Prisma 5 does not run on those majors, and a reload would stop the services before a build that cannot succeed.
 
 After **Move Node to 22** starts, the page polls until the new binary is on disk, then shows that prompt.
 

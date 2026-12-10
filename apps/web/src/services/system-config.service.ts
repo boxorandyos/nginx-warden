@@ -84,7 +84,7 @@ export const systemConfigService = {
   },
 
   /** Rebuild and restart on the Node binary on disk. Does not pull git. */
-  reloadNode: async (): Promise<ApiResponse<{ output: string; scheduled: boolean; logFile: string }>> => {
+  reloadNode: async (): Promise<ApiResponse<{ output: string; scheduled: boolean; logFile: string; refused?: boolean }>> => {
     const response = await api.post('/system-config/node-reload', {}, { timeout: 120_000 });
     return response.data;
   },

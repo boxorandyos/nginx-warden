@@ -207,6 +207,10 @@ export default function Maintenance() {
         setPollUpdateLog(true);
         return;
       }
+      if (res.data?.refused) {
+        toast.error(t('configuration.runtime.reloadRefused'));
+        return;
+      }
       toast.info(t('configuration.runtime.reloadPlanned'));
     },
     onError: (err: unknown) => {

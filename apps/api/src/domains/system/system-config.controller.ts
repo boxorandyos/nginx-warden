@@ -129,11 +129,14 @@ export const runNodeReload = async (req: AuthRequest, res: Response): Promise<vo
       scheduled: result.scheduled,
       logFile: result.logFile,
     });
-    ResponseUtil.success(
-      res,
-      result,
-      result.scheduled ? 'Node reload scheduled' : 'Node reload was not run; it is only planned',
-    );
+    const message = result.scheduled
+      ? 'Node reload scheduled'
+      : result.refused && result.output.includes('not a major this API can run')
+        ? 'Node reload was not run; the Node major on disk is not one this API can run'
+        : result.refused
+          ? 'Node reload was not run'
+          : 'Node reload was not run; it is only planned';
+    ResponseUtil.success(res, result, message);
   } catch (error: unknown) {
     logger.error('Node reload error:', error);
     const message = error instanceof Error ? error.message : 'Node reload failed';

@@ -130,4 +130,24 @@ describe('runNodeReload message', () => {
       message: 'Node reload scheduled',
     });
   });
+
+  it('does not say the reload was planned when the Node major cannot run this API', async () => {
+    const data = {
+      output: 'refused: scripts/update.sh (Node 24 on disk is not a major this API can run)',
+      scheduled: false,
+      refused: true,
+      logFile: '/var/log/nginx-warden-ui-update.log',
+    };
+    runNodeReloadScript.mockResolvedValue(data);
+
+    const res = mockRes();
+    await runNodeReload({ user: { userId: 'admin' } } as never, res);
+
+    expect(res.json).toHaveBeenCalledWith({
+      success: true,
+      data,
+      message: 'Node reload was not run; the Node major on disk is not one this API can run',
+    });
+    expect(res.json.mock.calls[0][0].message).not.toMatch(/scheduled|completed|planned/i);
+  });
 });

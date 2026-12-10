@@ -1,32 +1,18 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFile, spawn } from 'node:child_process';
-import { promisify } from 'node:util';
+import { spawn } from 'node:child_process';
 import { hostUpdateAllowed, webSystemUpdateEnabled } from './maintenance';
+import { readNodeBinaryVersion } from './node-binary';
 import {
-  NODE_BINARY_PATH,
   describeNodeReload,
   describeRuntimes,
-  nodeMajor,
   planRuntime,
   runtimeTargets,
   type RuntimeComponent,
 } from './runtime-plan';
 import { resolveProjectRoot } from './system-update.service';
 
-const execFileAsync = promisify(execFile);
-
-/** Version reported by the Node binary on disk, or null when it cannot be read. */
-export async function readNodeBinaryVersion(binary = NODE_BINARY_PATH): Promise<string | null> {
-  try {
-    const { stdout } = await execFileAsync(binary, ['-v'], { timeout: 5_000 });
-    const line = stdout.trim().split(/\s+/)[0] ?? '';
-    if (nodeMajor(line) === null) return null;
-    return line;
-  } catch {
-    return null;
-  }
-}
+export { readNodeBinaryVersion };
 
 export async function listRuntimes() {
   const diskVersion = await readNodeBinaryVersion();

@@ -32,6 +32,10 @@ function fakeSpawn() {
   return { spawnImpl, child };
 }
 
+/** Disk is Node 22 while the API process is still on 20, the case Move Node leaves behind. */
+const node22OnDisk = async () => 'v22.14.0';
+const processOnNode20 = 'v20.19.0';
+
 describe('node reload script', () => {
   afterEach(() => {
     restoreEnv();
@@ -50,7 +54,7 @@ describe('node reload script', () => {
       WARDEN_ALLOW_HOST_UPDATE: '0',
     });
 
-    const result = await runNodeReloadScript(spawnImpl);
+    const result = await runNodeReloadScript(spawnImpl, node22OnDisk, processOnNode20);
 
     expect(result.scheduled).toBe(false);
     expect(result.output).toBe('planned: scripts/update.sh (set WARDEN_ALLOW_HOST_UPDATE=1 to run it)');
@@ -61,7 +65,7 @@ describe('node reload script', () => {
     const { spawnImpl } = fakeSpawn();
     setEnv({ ENABLE_WEB_SYSTEM_UPDATE: undefined, WARDEN_ALLOW_HOST_UPDATE: undefined });
 
-    const result = await runNodeReloadScript(spawnImpl);
+    const result = await runNodeReloadScript(spawnImpl, node22OnDisk, processOnNode20);
 
     expect(result.scheduled).toBe(false);
     expect(result.output).toContain('scripts/update.sh');
@@ -78,7 +82,7 @@ describe('node reload script', () => {
       WARDEN_ALLOW_HOST_UPDATE: undefined,
     });
 
-    const result = await runNodeReloadScript(spawnImpl);
+    const result = await runNodeReloadScript(spawnImpl, node22OnDisk, processOnNode20);
 
     expect(result.scheduled).toBe(true);
     expect(result.output).toContain('does not pull git');
@@ -102,7 +106,26 @@ describe('node reload script', () => {
       WARDEN_ALLOW_HOST_UPDATE: '1',
     });
 
-    await expect(runNodeReloadScript(spawnImpl)).rejects.toThrow(/update\.sh/);
+    await expect(runNodeReloadScript(spawnImpl, node22OnDisk, processOnNode20)).rejects.toThrow(/update\.sh/);
     expect(spawnImpl).not.toHaveBeenCalled();
+  });
+
+  it('does not schedule update.sh when the Node major on disk is not one this API can run', async () => {
+    setEnv({
+      NGINX_WARDEN_ROOT: repoRoot,
+      NGINX_WARDEN_HOME: undefined,
+      ENABLE_WEB_SYSTEM_UPDATE: '1',
+      WARDEN_ALLOW_HOST_UPDATE: '1',
+    });
+
+    for (const disk of ['v24.11.0', 'v26.0.0']) {
+      const { spawnImpl } = fakeSpawn();
+      const result = await runNodeReloadScript(spawnImpl, async () => disk, processOnNode20);
+      expect(result.scheduled).toBe(false);
+      expect(result.refused).toBe(true);
+      expect(result.output).toContain('not a major this API can run');
+      expect(result.output).not.toContain('planned:');
+      expect(spawnImpl).not.toHaveBeenCalled();
+    }
   });
 });
